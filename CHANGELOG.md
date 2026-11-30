@@ -12,13 +12,16 @@
 
 ### Fixed
 
+- Text-bot / «Заметки эпохи»: на PROD снова стоял старый копирайтер (хуки/списки/`<ul>`/раздувание
+  короткой фразы). Выкатили `smart`: gpt-4o, vision по фото/кадру, без выдуманных фактов и хештегов;
+  короткая фраза не раздувается; fidelity-guard отклоняет пресс-релиз
 - Text-bot / «Заметки эпохи» (`channel_curate`): альбомы публикуются одним `sendMediaGroup`;
   фото/видео без текста — без выдуманной подписи (только футер); жёстче sanitize HTML
   (без видимых `<br>`/`<p>`/`<div>`), retry plain при ошибке parse entities
 - Text-bot / «Заметки эпохи»: rewrite почти дословный (тон/изюминка), не «копирайтинг»;
-  `TELEGRAM_CURATE_REWRITE_MODE=light|off|full` (default light; `off` = исходник + футер)
-- Text-bot / «Заметки эпохи»: по умолчанию `REWRITE_MODE=off` — исходный текст без LLM;
-  отсекаем «пресс-релиз» с `<ul>`/выдуманными буллетами; sanitize жёстче режет junk-теги
+  `TELEGRAM_CURATE_REWRITE_MODE=smart|off|light` (default `smart`)
+- Text-bot / «Заметки эпохи»: отсекаем «пресс-релиз» с `<ul>`/выдуманными буллетами/хештегами;
+  sanitize жёстче режет junk-теги
 
 ### Added
 

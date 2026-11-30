@@ -16,6 +16,8 @@ import time
 from pathlib import Path
 from typing import Any, Callable
 
+TgPostFn = Callable[..., dict[str, Any]]
+
 logger = logging.getLogger("ava-text-bot.channel_curate")
 
 DATA_DIR = Path(os.getenv("DATA_DIR", "/opt/ava-text-bot/data"))
@@ -26,48 +28,69 @@ _MEDIA_GROUPS: dict[str, dict[str, Any]] = {}
 _MEDIA_GROUP_TIMERS: dict[str, threading.Timer] = {}
 MEDIA_GROUP_WAIT_S = float(os.getenv("TELEGRAM_CURATE_ALBUM_WAIT_S", "2.8"))
 
-REWRITE_SYSTEM = """Ты редактор канала «Заметки эпохи». Задача — МАКСИМАЛЬНО близко к исходному тексту.
+REWRITE_SYSTEM = """Ты редактор канала «Заметки эпохи».
+
+Задача: аккуратно оформить УЖЕ данный текст для Telegram. Не сочинять новость заново.
 
 ГЛАВНОЕ:
-• Сохрани тон, ритм, иронию, резкость, «изюминку» и живые формулировки автора.
-• Не превращай новость в бездушный пересказ, лид или «копирайтинг».
-• Не меняй структуру ради «удобства чтения». Не придумывай заголовок/хук/вывод, если их не было.
-• Почти дословно: правь только то, без чего нельзя (см. ниже). Если сомневаешься — оставь как было.
-
-МОЖНО УБРАТЬ / ПОПРАВИТЬ:
-• чужие «подписывайтесь», рекламу, водяные ссылки на другие каналы;
-• явный мусор/битые символы;
-• при необходимости — лёгкая правка опечаток, без смены смысла и стиля.
+• Сохрани факты, имена, цифры, даты, тон и живые формулировки.
+• Лёгкий умный юмор / ирония — только если не ломают смысл и не добавляют новых фактов.
+• Короткий вход → короткий выход. Одну фразу не раздувай в статью.
+• Не придумывай заголовок, хук, лид, вывод, списки и хештеги, если их не было во входе.
+• Убери чужие «подписывайтесь», рекламу и ссылки на чужие каналы.
 
 ЖЁСТКИЕ ЗАПРЕТЫ:
-• Если вход пустой — верни пустую строку. Ничего не выдумывай.
-• Не описывай фото/видео и не придумывай подпись.
-• Не выдумывай цифры, имена, даты, факты.
-• Не добавляй подпись нашего канала — её приклеит система.
-• Не раздувай текст, не сглаживай характер, не делай «нейтральный пресс-релиз».
+• Не выдумывай факты, которых нет во входе.
+• Не добавляй #хештеги, если их не было.
+• Не используй Markdown и мусорные теги (<ul> <ol> <li> <br> <p> <div> <h1>–<h6>).
+• Не добавляй подпись канала — её приклеит система.
+• Если вход пустой — верни пустую строку.
 
-ОФОРМЛЕНИЕ (Telegram HTML):
-• Разрешены ТОЛЬКО: <b> <i> <u> <s> <code> <a href="">
-• Сохрани исходные выделения, если они уже есть по смыслу.
-• Без Markdown, без <br>/<p>/<div>/<ul>/<li>/<h1>–<h6>.
+ОФОРМЛЕНИЕ: только Telegram HTML <b> <i> <u> <s> <code> <a href="">.
+Верни ТОЛЬКО текст поста, без пояснений и без ```."""
 
-Верни ТОЛЬКО текст поста (HTML), без кавычек, без пояснений и без ```."""
+VISION_SYSTEM = """Ты редактор канала «Заметки эпохи». Смотришь фото/кадр видео и пишешь подпись.
+
+ГЛАВНОЕ:
+• Опирайся на то, что реально видно на изображении, плюс короткую фразу владельца (если есть).
+• Умный юмор / ирония уместны, без пошлости и без выдуманных новостей «из головы».
+• Не выдумывай имена, цифры, даты, бренды и события, которых не видно и нет во фразе владельца.
+• Не добавляй #хештеги и чужие CTA.
+• Не раздувай: обычно 1–4 коротких абзаца, не пресс-релиз.
+
+ОФОРМЛЕНИЕ: только Telegram HTML <b> <i> <u> <s> <code> <a href="">.
+Без Markdown и без <ul>/<ol>/<li>/<br>/<p>/<div>.
+Не добавляй подпись канала. Верни ТОЛЬКО текст подписи."""
 
 
 def rewrite_mode() -> str:
-    """off (default) | light | full — how aggressively to rewrite source text.
+    """smart (default) | off | light | full.
 
-    Default is off: keep the original wording (user asked to stop soulless rewrites).
-    light = same as off (CTA strip only, no LLM).
-    full  = optional LLM edit with fidelity guard (falls back to original if mangled).
+    smart — умная модель: оформить текст / для медиа без текста — vision-подпись.
+    off/light — исходный текст как есть (только срезать чужой CTA).
+    full — устаревший алиас smart.
     """
-    raw = (os.getenv("TELEGRAM_CURATE_REWRITE_MODE") or "off").strip().lower()
-    if raw in {"full", "copywriter", "aggressive", "llm"}:
-        return "full"
+    raw = (os.getenv("TELEGRAM_CURATE_REWRITE_MODE") or "smart").strip().lower()
+    if raw in {"off", "false", "none", "passthrough", "keep"}:
+        return "off"
     if raw in {"light", "soft", "cta"}:
         return "light"
-    # off / false / none / passthrough / unset
-    return "off"
+    if raw in {"full", "copywriter", "aggressive", "llm", "smart", "vision", "format"}:
+        return "smart"
+    return "smart"
+
+
+def vision_model(default_model: str = "") -> str:
+    """Prefer a vision-capable model for photo/video captions."""
+    explicit = (os.getenv("TELEGRAM_CURATE_VISION_MODEL") or "").strip()
+    if explicit:
+        return explicit
+    base = (default_model or os.getenv("OPENAI_MODEL") or "gpt-4o").strip()
+    low = base.lower()
+    # mini text models are weak for vision; bump to gpt-4o unless already strong
+    if "mini" in low and "gpt-4o" not in low and not low.startswith("gpt-5"):
+        return "gpt-4o"
+    return base or "gpt-4o"
 
 def enabled() -> bool:
     flag = (os.getenv("TELEGRAM_CURATE_ENABLED") or "true").strip().lower()
@@ -240,7 +263,7 @@ def _has_list_bullets(text: str) -> bool:
 
 
 def rewrite_is_faithful(source: str, rewritten: str) -> bool:
-    """Reject soulless copywriter rewrites (invented lists/hooks/HTML junk)."""
+    """Reject soulless copywriter rewrites (invented lists/hooks/HTML junk/hashtags)."""
     src = (source or "").strip()
     out = (rewritten or "").strip()
     if not out:
@@ -253,7 +276,15 @@ def rewrite_is_faithful(source: str, rewritten: str) -> bool:
     # Invented bullet block when source had none
     if _has_list_bullets(out) and not _has_list_bullets(src):
         return False
-    # Length swung too hard → almost certainly a rewrite, not an edit
+    # Invented hashtags when source had none
+    src_tags = set(re.findall(r"(?<!\w)#\w+", src, flags=re.U))
+    out_tags = set(re.findall(r"(?<!\w)#\w+", out, flags=re.U))
+    if out_tags - src_tags:
+        return False
+    # Short owner phrase must stay short — do not pad into an essay
+    if 0 < len(src) < 80 and len(out) > max(220, int(len(src) * 3.5)):
+        return False
+    # Length swung too hard on longer posts → rewrite, not an edit
     if len(src) >= 80:
         ratio = len(out) / max(len(src), 1)
         if ratio < 0.55 or ratio > 1.85:
@@ -564,6 +595,16 @@ def strip_foreign_cta(text: str) -> str:
     return out.strip()
 
 
+def _clean_model_text(out: str, *, fallback: str = "") -> str:
+    text = (out or "").strip()
+    text = re.sub(r"^```(?:\w+)?\n|\n```$", "", text).strip()
+    if (text.startswith("«") and text.endswith("»")) or (
+        len(text) >= 2 and text[0] == '"' and text[-1] == '"'
+    ):
+        text = text[1:-1].strip()
+    return text or fallback
+
+
 def rewrite_text(source: str, *, openai_api_key: str, model: str) -> str:
     src = (source or "").strip()
     if not src:
@@ -574,32 +615,131 @@ def rewrite_text(source: str, *, openai_api_key: str, model: str) -> str:
     from openai import OpenAI
 
     client = OpenAI(api_key=openai_api_key)
-    mode = rewrite_mode()
     user = (
-        "Отредактируй МАКСИМАЛЬНО близко к оригиналу (почти дословно). "
-        "Сохрани характер и формулировки. Убери только чужой CTA/рекламу.\n\n"
+        "Оформи текст для Telegram. Не выдумывай фактов. "
+        "Короткий вход — короткий выход. Без новых хештегов и списков.\n\n"
         f"{src[:6000]}"
     )
-    kwargs: dict = {
-        "model": model or "gpt-4.1-mini",
+    kwargs: dict[str, Any] = {
+        "model": model or vision_model("gpt-4o"),
         "messages": [
             {"role": "system", "content": REWRITE_SYSTEM},
             {"role": "user", "content": user},
         ],
     }
-    # gpt-5* / some mini models reject custom temperature
-    model_l = (model or "").lower()
+    model_l = (kwargs["model"] or "").lower()
     if not model_l.startswith("gpt-5"):
-        # Low temperature → stay close to source (was 0.7 → bland rewrite)
-        kwargs["temperature"] = 0.35 if mode == "full" else 0.15
+        kwargs["temperature"] = 0.45
     resp = client.chat.completions.create(**kwargs)
-    out = (resp.choices[0].message.content or "").strip()
-    out = re.sub(r"^```(?:\w+)?\n|\n```$", "", out).strip()
-    if (out.startswith("«") and out.endswith("»")) or (
-        len(out) >= 2 and out[0] == '"' and out[-1] == '"'
-    ):
-        out = out[1:-1].strip()
-    return out or src
+    return _clean_model_text(resp.choices[0].message.content or "", fallback=src)
+
+
+def caption_from_vision(
+    *,
+    image_bytes: bytes,
+    mime: str,
+    owner_text: str,
+    openai_api_key: str,
+    model: str,
+) -> str:
+    """Write a humorous-but-faithful caption from the image (+ optional owner phrase)."""
+    if not image_bytes or not (openai_api_key or "").strip():
+        return (owner_text or "").strip()
+    import base64
+    from openai import OpenAI
+
+    client = OpenAI(api_key=openai_api_key)
+    b64 = base64.b64encode(image_bytes).decode("ascii")
+    media_type = (mime or "image/jpeg").split(";")[0].strip() or "image/jpeg"
+    owner = (owner_text or "").strip()
+    prompt = (
+        "Напиши подпись к этому кадру для Telegram-канала «Заметки эпохи».\n"
+        + (f"Фраза владельца (обязательно учти, не игнорируй): {owner}\n" if owner else "")
+        + "Только то, что видно + фраза владельца. Без выдуманных фактов и хештегов."
+    )
+    kwargs: dict[str, Any] = {
+        "model": vision_model(model),
+        "messages": [
+            {"role": "system", "content": VISION_SYSTEM},
+            {
+                "role": "user",
+                "content": [
+                    {"type": "text", "text": prompt},
+                    {
+                        "type": "image_url",
+                        "image_url": {"url": f"data:{media_type};base64,{b64}"},
+                    },
+                ],
+            },
+        ],
+    }
+    model_l = (kwargs["model"] or "").lower()
+    if not model_l.startswith("gpt-5"):
+        kwargs["temperature"] = 0.55
+    resp = client.chat.completions.create(**kwargs)
+    out = _clean_model_text(resp.choices[0].message.content or "")
+    if owner and out and not rewrite_is_faithful(owner, out):
+        # Owner gave a short phrase — keep it if model padded too hard
+        if len(owner) < 80 and len(out) > max(220, int(len(owner) * 3.5)):
+            logger.info("vision caption too long vs owner phrase — keeping owner text")
+            return owner
+    return out or owner
+
+
+def download_telegram_file(
+    tg_post: TgPostFn,
+    file_id: str,
+    *,
+    max_bytes: int = 4_500_000,
+) -> tuple[bytes, str] | None:
+    """Download a Telegram file for vision. Returns (bytes, mime) or None."""
+    file_id = (file_id or "").strip()
+    if not file_id:
+        return None
+    try:
+        meta = tg_post("getFile", {"file_id": file_id}, token=bot_token(), timeout=30.0)
+        result = meta.get("result") if isinstance(meta, dict) else None
+        path = str((result or {}).get("file_path") or "").strip()
+        if not path:
+            return None
+        import urllib.request
+
+        url = f"https://api.telegram.org/file/bot{bot_token()}/{path}"
+        with urllib.request.urlopen(url, timeout=45) as resp:
+            data = resp.read(max_bytes + 1)
+            if len(data) > max_bytes:
+                logger.warning("telegram file too large for vision: %s", path)
+                return None
+            ctype = (resp.headers.get("Content-Type") or "").split(";")[0].strip()
+        if not ctype or ctype == "application/octet-stream":
+            low = path.lower()
+            if low.endswith(".png"):
+                ctype = "image/png"
+            elif low.endswith(".webp"):
+                ctype = "image/webp"
+            else:
+                ctype = "image/jpeg"
+        return data, ctype
+    except Exception:
+        logger.exception("telegram file download failed")
+        return None
+
+
+def vision_file_id_from_message(message: dict[str, Any]) -> str | None:
+    """Best image file_id for vision: photo, or video/animation thumbnail."""
+    photos = message.get("photo")
+    if isinstance(photos, list) and photos:
+        last = photos[-1] if isinstance(photos[-1], dict) else None
+        if last and last.get("file_id"):
+            return str(last["file_id"])
+    for key in ("video", "animation", "document"):
+        blob = message.get(key)
+        if not isinstance(blob, dict):
+            continue
+        thumb = blob.get("thumb") or blob.get("thumbnail")
+        if isinstance(thumb, dict) and thumb.get("file_id"):
+            return str(thumb["file_id"])
+    return None
 
 
 def compose_post_html(body: str, *, channel_id: str | None = None) -> str:
@@ -632,30 +772,46 @@ def prepare_body(
     openai_api_key: str,
     model: str,
     has_media: bool,
+    media_bytes: bytes | None = None,
+    media_mime: str | None = None,
 ) -> str:
-    """Keep source voice; media-only → empty (footer only).
+    """Smart format existing text; vision caption when media has little/no text.
 
     TELEGRAM_CURATE_REWRITE_MODE:
-      off   — default; original text (entities HTML if any) + strip foreign CTA
-      light — same as off (no LLM; user asked to stop soulless rewrites)
-      full  — optional LLM; rejected if result invents lists/hooks/platitudes
+      smart — default; format with LLM; vision if media + empty/short text
+      off / light — original text only (+ strip foreign CTA)
     """
     src = (source or "").strip()
-    if not src:
-        # No caption/text: do not invent. Publish media as-is (+ footer).
-        return ""
-
     mode = rewrite_mode()
-    original = _passthrough_body(src, source_html)
+    original = _passthrough_body(src, source_html) if src else ""
 
     if mode in {"off", "light"} or not (openai_api_key or "").strip():
-        if not (openai_api_key or "").strip() and mode == "full":
-            logger.warning("rewrite skipped: OPENAI_API_KEY missing — publishing source text")
         return original
 
-    # mode == full: try LLM, but never publish a mangled "press release"
+    # Media without (or with very short) text → look at the image
+    use_vision = bool(has_media and media_bytes and (not src or len(src) < 80))
+    if use_vision:
+        try:
+            caption = caption_from_vision(
+                image_bytes=media_bytes or b"",
+                mime=media_mime or "image/jpeg",
+                owner_text=src,
+                openai_api_key=openai_api_key,
+                model=model,
+            )
+            caption = sanitize_telegram_html(caption)
+            if caption:
+                return caption
+        except Exception:
+            logger.exception("vision caption failed — falling back")
+        return original
+
+    if not src:
+        # No text and no usable vision frame — publish media with footer only
+        return ""
+
     rewritten = rewrite_text(src, openai_api_key=openai_api_key, model=model)
-    out = (rewritten or "").strip()
+    out = sanitize_telegram_html((rewritten or "").strip())
     if not out or not rewrite_is_faithful(src, out):
         logger.info("epoch rewrite rejected as unfaithful — publishing original")
         return original
@@ -665,10 +821,6 @@ def prepare_body(
 def apply_signature(body: str, *, channel_id: str | None = None) -> str:
     """Append channel footer with clickable 📣 Заметки эпохи."""
     return compose_post_html(body, channel_id=channel_id)
-
-
-
-TgPostFn = Callable[..., dict[str, Any]]
 
 
 
@@ -795,6 +947,16 @@ def _flush_album(*, media_group_id: str) -> None:
         )
         return
 
+    media_bytes: bytes | None = None
+    media_mime: str | None = None
+    if rewrite_mode() == "smart" and (not source or len(source) < 80):
+        for item in media_items:
+            if item.get("type") == "photo" and item.get("media"):
+                downloaded = download_telegram_file(tg_post, str(item["media"]))
+                if downloaded:
+                    media_bytes, media_mime = downloaded
+                    break
+
     try:
         body = prepare_body(
             source=source,
@@ -802,12 +964,14 @@ def _flush_album(*, media_group_id: str) -> None:
             openai_api_key=openai_api_key,
             model=model,
             has_media=True,
+            media_bytes=media_bytes,
+            media_mime=media_mime,
         )
     except Exception as exc:
         logger.exception("album rewrite failed")
         tg_post(
             "sendMessage",
-            {"chat_id": chat_id, "text": f"Не смог переписать: {exc}"},
+            {"chat_id": chat_id, "text": f"Не смог оформить: {exc}"},
             token=bot_token(),
             timeout=20.0,
         )
@@ -1124,6 +1288,15 @@ def handle_owner_message(
         timeout=10.0,
     )
 
+    media_bytes: bytes | None = None
+    media_mime: str | None = None
+    if has_media and rewrite_mode() == "smart" and (not source or len(source) < 80):
+        vid = vision_file_id_from_message(message)
+        if vid:
+            downloaded = download_telegram_file(tg_post, vid)
+            if downloaded:
+                media_bytes, media_mime = downloaded
+
     try:
         body = prepare_body(
             source=source,
@@ -1131,12 +1304,14 @@ def handle_owner_message(
             openai_api_key=openai_api_key,
             model=model,
             has_media=has_media,
+            media_bytes=media_bytes,
+            media_mime=media_mime,
         )
     except Exception as exc:
         logger.exception("rewrite failed")
         tg_post(
             "sendMessage",
-            {"chat_id": chat_id, "text": f"Не смог переписать: {exc}"},
+            {"chat_id": chat_id, "text": f"Не смог оформить: {exc}"},
             token=bot_token(),
             timeout=20.0,
         )

@@ -67,14 +67,16 @@ def test_sanitize_keeps_safe_tags():
     assert 'href="https://t.me/epoch_z"' in clean
 
 
-def test_prepare_body_media_only_no_invent(monkeypatch):
+def test_prepare_body_media_only_no_invent_without_bytes(monkeypatch):
+    monkeypatch.setenv("TELEGRAM_CURATE_REWRITE_MODE", "smart")
     monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
     out = channel_curate.prepare_body(
         source="",
         source_html="",
         openai_api_key="sk-test",
-        model="gpt-4.1-mini",
+        model="gpt-4o",
         has_media=True,
+        media_bytes=None,
     )
     assert out == ""
 
@@ -84,7 +86,7 @@ def test_prepare_body_without_key_keeps_source_html():
         source="Сырой текст",
         source_html="<b>Сырой текст</b>",
         openai_api_key="",
-        model="gpt-4.1-mini",
+        model="gpt-4o",
         has_media=False,
     )
     assert out == "<b>Сырой текст</b>"
@@ -96,23 +98,15 @@ def test_rewrite_mode_off_passthrough(monkeypatch):
         source="Живая новость с перчинкой",
         source_html="<b>Живая новость с перчинкой</b>",
         openai_api_key="sk-test",
-        model="gpt-4.1-mini",
+        model="gpt-4o",
         has_media=False,
     )
     assert out == "<b>Живая новость с перчинкой</b>"
 
 
-def test_default_mode_is_off_no_llm(monkeypatch):
+def test_default_mode_is_smart(monkeypatch):
     monkeypatch.delenv("TELEGRAM_CURATE_REWRITE_MODE", raising=False)
-    assert channel_curate.rewrite_mode() == "off"
-    out = channel_curate.prepare_body(
-        source="Оригинал со смаком",
-        source_html="",
-        openai_api_key="sk-test",
-        model="gpt-4.1-mini",
-        has_media=False,
-    )
-    assert "Оригинал со смаком" in out
+    assert channel_curate.rewrite_mode() == "smart"
 
 
 def test_rewrite_is_faithful_rejects_ul_and_invented_bullets():
@@ -125,6 +119,22 @@ def test_rewrite_is_faithful_rejects_ul_and_invented_bullets():
     )
     assert channel_curate.rewrite_is_faithful(src, bad) is False
     assert channel_curate.rewrite_is_faithful(src, src) is True
+
+
+def test_rewrite_is_faithful_rejects_padded_short_phrase_and_hashtags():
+    src = "Ну вот."
+    padded = (
+        "Ну вот.\n\nСегодня мир снова удивил нас неожиданным поворотом событий, "
+        "который заставляет задуматься о будущем и прошлом одновременно. "
+        "Эксперты уже обсуждают последствия, а мы наблюдаем за развитием сюжета.\n\n"
+        "#новости #эпоха #анализ"
+    )
+    assert channel_curate.rewrite_is_faithful(src, padded) is False
+
+
+def test_vision_model_bumps_mini():
+    assert channel_curate.vision_model("gpt-4.1-mini") == "gpt-4o"
+    assert channel_curate.vision_model("gpt-4o") == "gpt-4o"
 
 
 def test_strip_foreign_cta_keeps_news():
