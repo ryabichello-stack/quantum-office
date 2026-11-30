@@ -80,17 +80,31 @@ def rewrite_mode() -> str:
     return "smart"
 
 
+def _canon_model() -> str:
+    """Same family as Hermes default — never below gpt-6."""
+    return (os.getenv("OPENAI_MODEL") or "gpt-6.1-terra").strip() or "gpt-6.1-terra"
+
+
 def vision_model(default_model: str = "") -> str:
-    """Prefer a vision-capable model for photo/video captions."""
+    """Prefer the stack canon model (gpt-6.1-terra); never fall back below gpt-6."""
     explicit = (os.getenv("TELEGRAM_CURATE_VISION_MODEL") or "").strip()
     if explicit:
         return explicit
-    base = (default_model or os.getenv("OPENAI_MODEL") or "gpt-4o").strip()
+    base = (default_model or _canon_model()).strip()
     low = base.lower()
-    # mini text models are weak for vision; bump to gpt-4o unless already strong
-    if "mini" in low and "gpt-4o" not in low and not low.startswith("gpt-5"):
-        return "gpt-4o"
-    return base or "gpt-4o"
+    # Reject weak/mini/4.x defaults — owner asked: model not below gpt-6
+    if (
+        not low.startswith("gpt-6")
+        or "mini" in low
+        or low.startswith(("gpt-4", "gpt-5", "gpt-3"))
+    ):
+        return "gpt-6.1-terra"
+    return base or "gpt-6.1-terra"
+
+
+def _supports_custom_temperature(model: str) -> bool:
+    low = (model or "").lower()
+    return not low.startswith(("gpt-5", "gpt-6", "o1", "o3", "o4"))
 
 def enabled() -> bool:
     flag = (os.getenv("TELEGRAM_CURATE_ENABLED") or "true").strip().lower()
@@ -620,15 +634,15 @@ def rewrite_text(source: str, *, openai_api_key: str, model: str) -> str:
         "Короткий вход — короткий выход. Без новых хештегов и списков.\n\n"
         f"{src[:6000]}"
     )
+    use_model = vision_model(model or _canon_model())
     kwargs: dict[str, Any] = {
-        "model": model or vision_model("gpt-4o"),
+        "model": use_model,
         "messages": [
             {"role": "system", "content": REWRITE_SYSTEM},
             {"role": "user", "content": user},
         ],
     }
-    model_l = (kwargs["model"] or "").lower()
-    if not model_l.startswith("gpt-5"):
+    if _supports_custom_temperature(use_model):
         kwargs["temperature"] = 0.45
     resp = client.chat.completions.create(**kwargs)
     return _clean_model_text(resp.choices[0].message.content or "", fallback=src)
@@ -657,8 +671,9 @@ def caption_from_vision(
         + (f"Фраза владельца (обязательно учти, не игнорируй): {owner}\n" if owner else "")
         + "Только то, что видно + фраза владельца. Без выдуманных фактов и хештегов."
     )
+    use_model = vision_model(model)
     kwargs: dict[str, Any] = {
-        "model": vision_model(model),
+        "model": use_model,
         "messages": [
             {"role": "system", "content": VISION_SYSTEM},
             {
@@ -673,8 +688,7 @@ def caption_from_vision(
             },
         ],
     }
-    model_l = (kwargs["model"] or "").lower()
-    if not model_l.startswith("gpt-5"):
+    if _supports_custom_temperature(use_model):
         kwargs["temperature"] = 0.55
     resp = client.chat.completions.create(**kwargs)
     out = _clean_model_text(resp.choices[0].message.content or "")

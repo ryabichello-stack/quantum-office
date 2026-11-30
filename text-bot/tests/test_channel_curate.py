@@ -132,9 +132,14 @@ def test_rewrite_is_faithful_rejects_padded_short_phrase_and_hashtags():
     assert channel_curate.rewrite_is_faithful(src, padded) is False
 
 
-def test_vision_model_bumps_mini():
-    assert channel_curate.vision_model("gpt-4.1-mini") == "gpt-4o"
-    assert channel_curate.vision_model("gpt-4o") == "gpt-4o"
+def test_vision_model_never_below_gpt6(monkeypatch):
+    monkeypatch.delenv("TELEGRAM_CURATE_VISION_MODEL", raising=False)
+    monkeypatch.delenv("OPENAI_MODEL", raising=False)
+    assert channel_curate.vision_model("gpt-4.1-mini") == "gpt-6.1-terra"
+    assert channel_curate.vision_model("gpt-4o") == "gpt-6.1-terra"
+    assert channel_curate.vision_model("gpt-5.4-mini") == "gpt-6.1-terra"
+    assert channel_curate.vision_model("gpt-6.1-terra") == "gpt-6.1-terra"
+    assert channel_curate.vision_model("gpt-6-luna") == "gpt-6-luna"
 
 
 def test_strip_foreign_cta_keeps_news():

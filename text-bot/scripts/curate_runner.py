@@ -28,7 +28,7 @@ logger = logging.getLogger("channel-curate")
 
 TOKEN = (os.getenv("TELEGRAM_CHANNEL_BOT_TOKEN") or "").strip()
 OPENAI_API_KEY = (os.getenv("OPENAI_API_KEY") or "").strip()
-OPENAI_MODEL = (os.getenv("OPENAI_MODEL") or "gpt-4o").strip()
+OPENAI_MODEL = (os.getenv("OPENAI_MODEL") or "gpt-6.1-terra").strip()
 POLL_INTERVAL_S = float(os.getenv("TELEGRAM_POLL_INTERVAL_SECONDS", "1") or "1")
 _stop = threading.Event()
 
