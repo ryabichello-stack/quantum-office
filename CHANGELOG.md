@@ -11,7 +11,7 @@
 ## [Unreleased]
 
 ### Fixed
-- Max channel-curate mirror: HTML `format`, public footer `https://max.ru/channel_epoch_z` (rejects join invites), skip empty/footer-only posts, mirror photo/video via Max `/uploads` after Telegram publish.
+- Max channel-curate mirror: HTML `format`, public footer `https://max.ru/channel_epoch_z` (rejects join invites), skip empty/footer-only posts, mirror photo/video/audio/documents via Max `/uploads` after Telegram publish (`file` sent separately per Max rules).
 - Telegram epoch footer now includes Max public link in the same style: `📣 Telegram | Max`.
 
 ### Added

@@ -4,14 +4,24 @@
 
 Формат записи: дата (МСК), автор, цель, файлы, изменение, проверка, статус, следующий шаг/ограничение.
 
+## 2026-12-04 ~02:15 МСК — Cursor: Max all-media mirror + Dolina smoke
+
+- Цель: зеркалить в Max всё медиа (video/photo/docs/audio), не text-only; футер/empty/join фиксы; TG `📣 | Max`.
+- Файлы: `text-bot/max_curate.py`, `text-bot/channel_curate.py`, tests, README, CHANGELOG.
+- Изменение: Max upload kinds image/video/audio/file (+ ready-retry); file отдельно от image/video; live `.env` `MAX_CURATE_CHANNEL_LINK=https://max.ru/channel_epoch_z`.
+- Проверка: 29 unit tests; C4B deploy; smoke `epoch_z/812` «Лариса Долина» — TG caption обновлён с Max link, видео залито в Max (`ok`).
+- Статус: live на C4B + PR #132.
+- Ограничение: Telegram Bot `getFile` ~20MB — более крупные файлы Bot API не отдаёт.
+- Следующий шаг: ротация Max token после paste в Project chat.
+
 ## 2026-12-04 ~02:05 МСК — Cursor: Max mirror quality + TG footer Max link
 
 - Цель: починить пустые посты / join-footer / отсутствие видео в Max; добавить Max URL в футер Telegram epoch.
 - Файлы: `text-bot/max_curate.py`, `text-bot/channel_curate.py`, `text-bot/tests/test_max_curate.py`, `text-bot/tests/test_channel_curate.py`, `.env.example`, README, CHANGELOG.
 - Изменение: Max `format=html`, футер `https://max.ru/channel_epoch_z`, media via `/uploads`; TG signature `📣 Telegram | Max`.
 - Проверка: unit tests; hot-deploy `/opt/channel-curate` + smoke на C4B.
-- Статус: в работе на ветке PR #132.
-- Следующий шаг: smoke text+image/video; рекомендовать ротацию Max token после paste в Project chat.
+- Статус: superseded следующей записью / PR #132.
+- Следующий шаг: all-media + Dolina smoke.
 
 ## 2026-12-04 ~01:40 МСК — Cursor: Max mirror для channel-curate (epoch)
 
