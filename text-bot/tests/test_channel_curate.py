@@ -7,11 +7,24 @@ def test_signature_has_channel_link(monkeypatch):
     monkeypatch.setenv("TELEGRAM_CURATE_CHANNEL_ID", "@epoch_z")
     monkeypatch.setenv("TELEGRAM_CURATE_CHANNEL_LINK", "https://t.me/epoch_z")
     monkeypatch.setenv("TELEGRAM_CURATE_CHANNEL_TITLE", "Заметки эпохи")
+    monkeypatch.setenv("MAX_CURATE_CHANNEL_LINK", "https://max.ru/channel_epoch_z")
     monkeypatch.delenv("TELEGRAM_CURATE_SIGNATURE", raising=False)
     sig = channel_curate.signature()
     assert "📣" in sig
     assert "https://t.me/epoch_z" in sig
     assert "Заметки эпохи" in sig
+    assert "https://max.ru/channel_epoch_z" in sig
+    assert " | " in sig
+    assert ">Max</a>" in sig
+
+
+def test_signature_rejects_max_join_invite(monkeypatch):
+    monkeypatch.setenv("TELEGRAM_CURATE_CHANNEL_ID", "@epoch_z")
+    monkeypatch.setenv("MAX_CURATE_CHANNEL_LINK", "https://max.ru/join/abc")
+    monkeypatch.delenv("TELEGRAM_CURATE_SIGNATURE", raising=False)
+    sig = channel_curate.signature()
+    assert "max.ru/join/" not in sig
+    assert "https://max.ru/channel_epoch_z" in sig
 
 
 def test_compose_appends_footer_once(monkeypatch):

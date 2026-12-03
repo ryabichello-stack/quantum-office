@@ -407,17 +407,27 @@ def entities_to_html(text: str, entities: list[Any] | None) -> str:
 
 
 
+def max_public_link() -> str:
+    """Public Max channel URL for Telegram footer (never join invite)."""
+    raw = (os.getenv("MAX_CURATE_CHANNEL_LINK") or "").strip()
+    if raw and "/join/" not in raw:
+        return raw
+    return "https://max.ru/channel_epoch_z"
+
+
 def signature(channel_id: str | None = None) -> str:
-    """HTML footer: megaphone + clickable channel name."""
+    """HTML footer: megaphone + Telegram channel | Max (same style, | separator)."""
     raw = (os.getenv("TELEGRAM_CURATE_SIGNATURE") or "").strip()
     if raw:
         return raw.replace("\\n", "\n")
     link = channel_link(channel_id) or "https://t.me/epoch_z"
     name = (os.getenv("TELEGRAM_CURATE_CHANNEL_TITLE") or "Заметки эпохи").strip()
-    return (
-        "\n\n"
-        f'📣 <a href="{html_escape(link)}">{html_escape(name)}</a>'
-    )
+    max_link = max_public_link()
+    max_label = (os.getenv("TELEGRAM_CURATE_MAX_LABEL") or "Max").strip() or "Max"
+    parts = [f'<a href="{html_escape(link)}">{html_escape(name)}</a>']
+    if max_link:
+        parts.append(f'<a href="{html_escape(max_link)}">{html_escape(max_label)}</a>')
+    return "\n\n📣 " + " | ".join(parts)
 
 
 def confirm_required() -> bool:
@@ -481,10 +491,84 @@ def status() -> dict[str, Any]:
     }
 
 
-def _mirror_max_after_telegram(text: str) -> dict[str, Any]:
+def _download_for_max(
+    tg_post: TgPostFn,
+    file_id: str,
+    *,
+    kind: str,
+) -> dict[str, Any] | None:
+    """Download Telegram media for Max mirror (up to Bot API getFile ~20MB)."""
+    # Bot getFile cap is 20MB; leave a small margin
+    max_bytes = 19_500_000 if kind == "video" else 10_000_000
+    downloaded = download_telegram_file(tg_post, file_id, max_bytes=max_bytes)
+    if not downloaded:
+        return None
+    data, mime = downloaded
+    ctype = mime or ("video/mp4" if kind == "video" else "image/jpeg")
+    if kind == "video" and not ctype.startswith("video/"):
+        ctype = "video/mp4"
+    if kind == "image" and not ctype.startswith("image/"):
+        ctype = "image/jpeg"
+    return {"kind": kind, "data": data, "content_type": ctype}
+
+
+def collect_max_media_from_post(
+    tg_post: TgPostFn,
+    post: dict[str, Any],
+) -> list[dict[str, Any]]:
+    """Best-effort photo/video bytes from a curated Telegram post dict."""
+    out: list[dict[str, Any]] = []
+    photo = str(post.get("photo_file_id") or "").strip()
+    video = str(post.get("video_file_id") or "").strip()
+    animation = str(post.get("animation_file_id") or "").strip()
+    if photo:
+        item = _download_for_max(tg_post, photo, kind="image")
+        if item:
+            out.append(item)
+    if video:
+        item = _download_for_max(tg_post, video, kind="video")
+        if item:
+            out.append(item)
+    elif animation:
+        # GIF/MP4 animations → try as video for Max
+        item = _download_for_max(tg_post, animation, kind="video")
+        if item:
+            out.append(item)
+    return out
+
+
+def collect_max_media_from_album(
+    tg_post: TgPostFn,
+    media_items: list[dict[str, Any]],
+    *,
+    limit: int = 4,
+) -> list[dict[str, Any]]:
+    """Download up to `limit` album items for Max attachments."""
+    out: list[dict[str, Any]] = []
+    for item in media_items or []:
+        if len(out) >= limit:
+            break
+        typ = str(item.get("type") or "").strip().lower()
+        file_id = str(item.get("media") or "").strip()
+        if not file_id:
+            continue
+        kind = "video" if typ == "video" else "image" if typ == "photo" else ""
+        if not kind:
+            continue
+        downloaded = _download_for_max(tg_post, file_id, kind=kind)
+        if downloaded:
+            out.append(downloaded)
+    return out
+
+
+def _mirror_max_after_telegram(
+    text: str,
+    *,
+    media: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
     """Best-effort Max publish; never fails the Telegram path."""
     try:
-        return max_curate.mirror_curated_post(text)
+        return max_curate.mirror_curated_post(text, media=media)
     except Exception:
         logger.exception("max mirror unexpected error")
         return {"ok": False, "error": "max_mirror_exception"}
@@ -494,7 +578,10 @@ def _max_owner_note(result: dict[str, Any]) -> str:
     if result.get("skipped"):
         return ""
     if result.get("ok"):
-        return " · Max ✓"
+        note = " · Max ✓"
+        if result.get("media_errors"):
+            note += " (media partial)"
+        return note
     return " · Max ✗"
 
 
@@ -737,7 +824,7 @@ def download_telegram_file(
     *,
     max_bytes: int = 4_500_000,
 ) -> tuple[bytes, str] | None:
-    """Download a Telegram file for vision. Returns (bytes, mime) or None."""
+    """Download a Telegram file (vision / Max mirror). Returns (bytes, mime) or None."""
     file_id = (file_id or "").strip()
     if not file_id:
         return None
@@ -750,10 +837,12 @@ def download_telegram_file(
         import urllib.request
 
         url = f"https://api.telegram.org/file/bot{bot_token()}/{path}"
-        with urllib.request.urlopen(url, timeout=45) as resp:
+        # Videos for Max can be large — allow longer read timeout
+        read_timeout = 120 if max_bytes > 5_000_000 else 45
+        with urllib.request.urlopen(url, timeout=read_timeout) as resp:
             data = resp.read(max_bytes + 1)
             if len(data) > max_bytes:
-                logger.warning("telegram file too large for vision: %s", path)
+                logger.warning("telegram file too large (>%s): %s", max_bytes, path)
                 return None
             ctype = (resp.headers.get("Content-Type") or "").split(";")[0].strip()
         if not ctype or ctype == "application/octet-stream":
@@ -762,13 +851,18 @@ def download_telegram_file(
                 ctype = "image/png"
             elif low.endswith(".webp"):
                 ctype = "image/webp"
+            elif low.endswith(".gif"):
+                ctype = "image/gif"
+            elif low.endswith((".mp4", ".m4v", ".mov")):
+                ctype = "video/mp4"
+            elif low.endswith(".webm"):
+                ctype = "video/webm"
             else:
                 ctype = "image/jpeg"
         return data, ctype
     except Exception:
         logger.exception("telegram file download failed")
         return None
-
 
 def vision_file_id_from_message(message: dict[str, Any]) -> str | None:
     """Best image file_id for vision: photo, or video/animation thumbnail."""
@@ -1033,7 +1127,8 @@ def _flush_album(*, media_group_id: str) -> None:
         )
         mid = pub.get("message_id")
         n = pub.get("count") or len(media_items)
-        max_note = _max_owner_note(_mirror_max_after_telegram(final))
+        max_media = collect_max_media_from_album(tg_post, media_items)
+        max_note = _max_owner_note(_mirror_max_after_telegram(final, media=max_media))
         tg_post(
             "sendMessage",
             {
@@ -1387,7 +1482,8 @@ def handle_owner_message(
         )
         mid = pub.get("message_id")
         kind = pub.get("kind") or "text"
-        max_note = _max_owner_note(_mirror_max_after_telegram(final))
+        max_media = collect_max_media_from_post(tg_post, post)
+        max_note = _max_owner_note(_mirror_max_after_telegram(final, media=max_media))
         tg_post(
             "sendMessage",
             {

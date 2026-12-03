@@ -11,15 +11,15 @@
 |--|--|
 | Env token | `TELEGRAM_CHANNEL_BOT_TOKEN` (только в env / secrets) |
 | Channel | `TELEGRAM_CURATE_CHANNEL_ID` (default `@epoch_z`) |
-| Footer | `📣` + ссылка `TELEGRAM_CURATE_CHANNEL_LINK` / title |
+| Footer | `📣` Telegram-ссылка `\|` Max (`https://max.ru/channel_epoch_z`) |
 | Owners | `SECRETARY_OWNER_IDS` или `TELEGRAM_CURATE_OWNER_IDS` |
-| Max mirror | `MAX_CURATE_BOT_TOKEN` + `MAX_CURATE_CHAT_ID` (+ optional `MAX_CURATE_CHANNEL_LINK`) |
+| Max mirror | `MAX_CURATE_BOT_TOKEN` + `MAX_CURATE_CHAT_ID` + `MAX_CURATE_CHANNEL_LINK=https://max.ru/channel_epoch_z` |
 
 Прод: systemd `channel-curate` → `/opt/channel-curate` на C4B (не вшивать в `qo-text-bot` getUpdates).
 
 ### Max (зеркало канала)
 
-После успешной публикации в Telegram тот же curated **текст** уходит в Max-канал (`POST /messages`). Медиафайлы в Max v1 не заливаются — только подпись/текст + футер Max. Токен и `chat_id` — только в `/opt/channel-curate/.env` / Cursor secrets.
+После успешной публикации в Telegram тот же curated текст уходит в Max (`format=html`) вместе с фото/видео (загрузка через `/uploads`, лимит Telegram Bot getFile ~20MB). Футер — публичный URL канала (`https://max.ru/channel_epoch_z`), **не** `max.ru/join/…`. Пустой текст без медиа не постится. Токен и `chat_id` — только в `/opt/channel-curate/.env` / Cursor secrets.
 
 ### Как пользоваться после ключа
 

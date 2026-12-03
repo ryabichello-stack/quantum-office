@@ -10,6 +10,10 @@
 
 ## [Unreleased]
 
+### Fixed
+- Max channel-curate mirror: HTML `format`, public footer `https://max.ru/channel_epoch_z` (rejects join invites), skip empty/footer-only posts, mirror photo/video via Max `/uploads` after Telegram publish.
+- Telegram epoch footer now includes Max public link in the same style: `📣 Telegram | Max`.
+
 ### Added
 - Channel-curate Max mirror: after Telegram publish, curated text posts to a Max channel via `MAX_CURATE_*` env (`max_curate.py`, Russian Trusted CA). Token/`chat_id` only in secrets/prod env — never git. Restores standalone curate sources onto the branch for Max wiring (`channel_curate.py` / `curate_runner`).
 
