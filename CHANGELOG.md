@@ -10,6 +10,9 @@
 
 ## [Unreleased]
 
+### Added
+- Channel-curate Max mirror: after Telegram publish, curated text posts to a Max channel via `MAX_CURATE_*` env (`max_curate.py`, Russian Trusted CA). Token/`chat_id` only in secrets/prod env — never git. Restores standalone curate sources onto the branch for Max wiring (`channel_curate.py` / `curate_runner`).
+
 ### Added (2026-11-17, Gate 1 candidate)
 - MCP-проверки scoped run token, binding, tenant, actor, роли, профиля и grants; переключаемый режим schema-only для legacy. Патч Hermes v0.23.2 переносит контекст одного запуска в MCP-вызов под отдельным флагом. Добавлены проверки двух компаний и процедура отката; production не менялся.
 - Review PR #121: JWT в строгом режиме ограничен служебными tools, diagnostic mint закрыт, терминальные run tokens отзываются, legacy binding сверяет профиль и текущую роль, системные задания без пользователя получают только read-only grants. Проверено восстановление DB и profile volume в изолированной среде; production не менялся.

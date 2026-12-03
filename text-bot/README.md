@@ -1,0 +1,30 @@
+# Quantum Labs — Telegram text secretary + channel curate
+
+## Secretary bot
+`TELEGRAM_BOT_TOKEN` — личный/офисный ИИ-секретарь (poll loop `personal`).
+
+## Channel curate (переписывание постов)
+
+Отдельный бот-админ канала: владелец **пересылает** пост боту → бот переписывает текст (OpenAI) и публикует в канал как **новое** сообщение (не forward), сохраняя фото / видео / документы / альбомы, и добавляет подпись со ссылкой на канал.
+
+| | |
+|--|--|
+| Env token | `TELEGRAM_CHANNEL_BOT_TOKEN` (только в env / secrets) |
+| Channel | `TELEGRAM_CURATE_CHANNEL_ID` (default `@epoch_z`) |
+| Footer | `📣` + ссылка `TELEGRAM_CURATE_CHANNEL_LINK` / title |
+| Owners | `SECRETARY_OWNER_IDS` или `TELEGRAM_CURATE_OWNER_IDS` |
+| Max mirror | `MAX_CURATE_BOT_TOKEN` + `MAX_CURATE_CHAT_ID` (+ optional `MAX_CURATE_CHANNEL_LINK`) |
+
+Прод: systemd `channel-curate` → `/opt/channel-curate` на C4B (не вшивать в `qo-text-bot` getUpdates).
+
+### Max (зеркало канала)
+
+После успешной публикации в Telegram тот же curated **текст** уходит в Max-канал (`POST /messages`). Медиафайлы в Max v1 не заливаются — только подпись/текст + футер Max. Токен и `chat_id` — только в `/opt/channel-curate/.env` / Cursor secrets.
+
+### Как пользоваться после ключа
+
+1. Добавить Telegram-бота админом канала с правом постить.
+2. Прописать `TELEGRAM_CHANNEL_BOT_TOKEN` в `/opt/channel-curate/.env`.
+3. Для Max: бот-админ канала с правом `write`, `MAX_CURATE_BOT_TOKEN` + `MAX_CURATE_CHAT_ID`.
+4. `systemctl restart channel-curate`
+5. Переслать боту пост — уйдёт в Telegram (+ Max, если включён).

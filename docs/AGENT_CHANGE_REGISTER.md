@@ -4,6 +4,15 @@
 
 Формат записи: дата (МСК), автор, цель, файлы, изменение, проверка, статус, следующий шаг/ограничение.
 
+## 2026-12-04 ~01:40 МСК — Cursor: Max mirror для channel-curate (epoch)
+
+- Цель: зеркало curate-постов «Заметки эпохи» в Max (news → curate → post), рядом с Telegram.
+- Файлы: `text-bot/max_curate.py`, `text-bot/channel_curate.py`, `text-bot/scripts/curate_runner.py`, `text-bot/tests/test_max_curate.py`, `text-bot/certs/russian-trusted-root.pem`, `.env.example`, README, CHANGELOG.
+- Изменение: после успешного TG publish — best-effort `POST platform-api2.max.ru/messages` с plain-текстом + Max footer; медиа в Max v1 не заливаются. Кураторские исходники восстановлены с ветки epoch-curate (на `main` их не было).
+- Проверка: unit tests `test_max_curate` + `test_channel_curate`. Секреты не коммитились.
+- Статус: PR; live wiring ждёт `MAX_CURATE_CHAT_ID` (+ token в C4B `/opt/channel-curate/.env`). Join-ссылка известна, числовой chat_id — нет.
+- Следующий шаг: Денис кладёт token в prod env/Cursor secrets, присылает chat_id; deploy на C4B `channel-curate`.
+
 ## 2026-11-17 — Codex: финальный isolated Hermes smoke для PR #121
 
 - На C4B собраны отдельные образы из PR, production-контейнеры и флаги не менялись. Внутренняя сеть, одноразовая SQLite; два tenant × Owner/background. Установленный Hermes `_RunLaunch → MCP handler → HTTP` выполнил 24 параллельных вызова. Серверные события после отрицательных проверок: `26/26 auth_via=run_token`, четыре run, два tenant, unscoped=0.
