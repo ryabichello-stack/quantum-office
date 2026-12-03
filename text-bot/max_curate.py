@@ -32,6 +32,11 @@ _CERT_PATH = Path(__file__).resolve().parent / "certs" / "russian-trusted-root.p
 _TEXT_LIMIT = 4000
 _MAX_IMAGE_BYTES = 45_000_000
 _MAX_VIDEO_BYTES = 240_000_000
+_MAX_AUDIO_BYTES = 250_000_000
+_MAX_FILE_BYTES = 500_000_000  # practical mirror cap (TG getFile is ~20MB anyway)
+_VISUAL_KINDS = frozenset({"image", "video"})
+_FILE_KINDS = frozenset({"file"})
+_AUDIO_KINDS = frozenset({"audio"})
 
 
 def api_base() -> str:
@@ -336,6 +341,75 @@ def _guess_filename(kind: str, content_type: str, file_path_hint: str = "") -> s
     return f"curate{ext}"
 
 
+def _normalize_media_kind(kind: str) -> str:
+    k = (kind or "").strip().lower()
+    if k in {"photo", "image"}:
+        return "image"
+    if k in {"video", "animation"}:
+        return "video"
+    if k in {"audio", "voice"}:
+        return "audio"
+    if k in {"document", "file"}:
+        return "file"
+    return k
+
+
+def _upload_one(item: dict[str, Any]) -> dict[str, Any]:
+    kind = _normalize_media_kind(str(item.get("kind") or ""))
+    data = item.get("data")
+    if not isinstance(data, (bytes, bytearray)) or not data:
+        return {"ok": False, "error": "empty_bytes"}
+    data_b = bytes(data)
+    limits = {
+        "image": _MAX_IMAGE_BYTES,
+        "video": _MAX_VIDEO_BYTES,
+        "audio": _MAX_AUDIO_BYTES,
+        "file": _MAX_FILE_BYTES,
+    }
+    if kind not in limits:
+        return {"ok": False, "error": f"skip_kind:{kind}"}
+    if len(data_b) > limits[kind]:
+        return {"ok": False, "error": f"{kind}_too_large"}
+    defaults = {
+        "image": "image/jpeg",
+        "video": "video/mp4",
+        "audio": "audio/mpeg",
+        "file": "application/octet-stream",
+    }
+    ctype = str(item.get("content_type") or defaults[kind])
+    filename = str(
+        item.get("filename") or _guess_filename(kind, ctype, str(item.get("path") or ""))
+    )
+    up = upload_media(kind=kind, data=data_b, filename=filename, content_type=ctype)
+    if not up.get("ok"):
+        return up
+    # Max may need a short settle after binary upload (attachment.not.ready)
+    if kind in {"video", "file", "audio"} and len(data_b) > 500_000:
+        time.sleep(1.0)
+    return {"ok": True, "attachment": {"type": kind, "payload": {"token": up["token"]}}, "kind": kind}
+
+
+def _send_with_ready_retry(
+    *,
+    text_html: str,
+    attachments: list[dict[str, Any]] | None,
+    attempts: int = 4,
+) -> dict[str, Any]:
+    delay = 1.0
+    last: dict[str, Any] = {"ok": False, "error": "no_attempt"}
+    for _ in range(max(1, attempts)):
+        last = send_message(text_html=text_html, attachments=attachments)
+        if last.get("ok"):
+            return last
+        detail = str(last.get("detail") or last.get("error") or "")
+        blob = json.dumps(last, ensure_ascii=False) if isinstance(last, dict) else detail
+        if "attachment.not.ready" not in blob and "not.processed" not in blob:
+            return last
+        time.sleep(delay)
+        delay = min(delay * 2, 8.0)
+    return last
+
+
 def mirror_curated_post(
     telegram_html_or_text: str,
     *,
@@ -343,57 +417,97 @@ def mirror_curated_post(
 ) -> dict[str, Any]:
     """Best-effort Max mirror after a successful Telegram publish.
 
-    media items: {kind: image|video, data: bytes, content_type: str, filename?: str}
+    media items: {kind: image|video|audio|file, data: bytes, content_type, filename?}
+
+    Max rules: image+video may share one message (≤12). `file` cannot mix with
+    image/video — sent as follow-up message(s). Audio goes with the visual/text
+    message when possible, else its own message.
     """
     if not enabled():
         return {"ok": False, "skipped": True, "reason": "max_disabled"}
 
     text_html = compose_max_html(telegram_html_or_text)
-    attachments: list[dict[str, Any]] = []
     media_errors: list[str] = []
+    visual: list[dict[str, Any]] = []
+    audios: list[dict[str, Any]] = []
+    files: list[dict[str, Any]] = []
 
     for item in media or []:
         if not isinstance(item, dict):
             continue
-        kind = str(item.get("kind") or "").strip().lower()
-        if kind == "photo":
-            kind = "image"
-        data = item.get("data")
-        if not isinstance(data, (bytes, bytearray)) or not data:
-            continue
-        data_b = bytes(data)
-        if kind == "image" and len(data_b) > _MAX_IMAGE_BYTES:
-            media_errors.append("image_too_large")
-            continue
-        if kind == "video" and len(data_b) > _MAX_VIDEO_BYTES:
-            media_errors.append("video_too_large")
-            continue
-        if kind not in {"image", "video"}:
-            media_errors.append(f"skip_kind:{kind}")
-            continue
-        ctype = str(item.get("content_type") or ("video/mp4" if kind == "video" else "image/jpeg"))
-        filename = str(item.get("filename") or _guess_filename(kind, ctype, str(item.get("path") or "")))
-        up = upload_media(kind=kind, data=data_b, filename=filename, content_type=ctype)
+        up = _upload_one(item)
         if not up.get("ok"):
-            logger.warning("max media upload failed kind=%s detail=%s", kind, up)
-            media_errors.append(f"upload_{kind}_failed")
+            err = str(up.get("error") or "upload_failed")
+            logger.warning("max media upload failed: %s detail=%s", err, up)
+            media_errors.append(err if err.startswith(("skip_", "image_", "video_", "audio_", "file_")) else f"upload_{_normalize_media_kind(str(item.get('kind') or 'x'))}_failed")
             continue
-        attachments.append({"type": kind, "payload": {"token": up["token"]}})
+        att = up["attachment"]
+        kind = up["kind"]
+        if kind in _VISUAL_KINDS:
+            visual.append(att)
+        elif kind in _AUDIO_KINDS:
+            audios.append(att)
+        elif kind in _FILE_KINDS:
+            files.append(att)
 
-    if not text_html and not attachments:
-        return {"ok": False, "skipped": True, "reason": "empty_text_and_media", "media_errors": media_errors}
+    # Cap visuals at Max's 12 attachments per message
+    if len(visual) > 12:
+        media_errors.append(f"visual_truncated:{len(visual) - 12}")
+        visual = visual[:12]
 
-    # Max: avoid footer-only posts when body empty but we still have media — caption optional
-    result = send_message(text_html=text_html, attachments=attachments or None)
-    if result.get("ok"):
+    primary_atts = list(visual)
+    if audios and len(primary_atts) < 12:
+        primary_atts.append(audios.pop(0))
+
+    if not text_html and not primary_atts and not files and not audios:
+        return {
+            "ok": False,
+            "skipped": True,
+            "reason": "empty_text_and_media",
+            "media_errors": media_errors,
+        }
+
+    results: list[dict[str, Any]] = []
+
+    # File-only posts: Max forbids mixing file with image/video — put caption on first file.
+    if files and not primary_atts:
+        first, *rest = files
+        results.append(_send_with_ready_retry(text_html=text_html, attachments=[first]))
+        for att in rest:
+            results.append(_send_with_ready_retry(text_html="", attachments=[att]))
+        for att in audios:
+            results.append(_send_with_ready_retry(text_html="", attachments=[att]))
+    else:
+        if text_html or primary_atts:
+            results.append(
+                _send_with_ready_retry(
+                    text_html=text_html,
+                    attachments=primary_atts or None,
+                )
+            )
+        for att in audios:
+            results.append(_send_with_ready_retry(text_html="", attachments=[att]))
+        for att in files:
+            results.append(_send_with_ready_retry(text_html="", attachments=[att]))
+
+    ok_any = any(r.get("ok") for r in results)
+    result: dict[str, Any] = {
+        "ok": ok_any,
+        "messages": len([r for r in results if r.get("ok")]),
+        "parts": results,
+    }
+    if not ok_any and results:
+        result["detail"] = results[0]
+    if media_errors:
+        result["media_errors"] = media_errors
+    if ok_any:
         logger.info(
-            "max curate posted chat_id=%s attachments=%s",
+            "max curate posted chat_id=%s parts=%s visual=%s files=%s",
             chat_id(),
-            len(attachments),
+            result["messages"],
+            len(visual),
+            len(files),
         )
     else:
         logger.warning("max curate post failed: %s media_errors=%s", result, media_errors)
-    if media_errors:
-        result = dict(result)
-        result["media_errors"] = media_errors
     return result

@@ -496,31 +496,56 @@ def _download_for_max(
     file_id: str,
     *,
     kind: str,
+    filename: str = "",
 ) -> dict[str, Any] | None:
-    """Download Telegram media for Max mirror (up to Bot API getFile ~20MB)."""
-    # Bot getFile cap is 20MB; leave a small margin
-    max_bytes = 19_500_000 if kind == "video" else 10_000_000
+    """Download Telegram media for Max mirror (Bot API getFile ≈20MB cap)."""
+    # Soft margin under Telegram getFile hard limit (~20MB)
+    max_bytes = 19_500_000
     downloaded = download_telegram_file(tg_post, file_id, max_bytes=max_bytes)
     if not downloaded:
         return None
     data, mime = downloaded
-    ctype = mime or ("video/mp4" if kind == "video" else "image/jpeg")
-    if kind == "video" and not ctype.startswith("video/"):
+    max_kind = {
+        "image": "image",
+        "photo": "image",
+        "video": "video",
+        "animation": "video",
+        "audio": "audio",
+        "voice": "audio",
+        "document": "file",
+        "file": "file",
+    }.get(kind, "file")
+    ctype = mime or ""
+    if max_kind == "video" and not ctype.startswith("video/"):
         ctype = "video/mp4"
-    if kind == "image" and not ctype.startswith("image/"):
+    elif max_kind == "image" and not ctype.startswith("image/"):
         ctype = "image/jpeg"
-    return {"kind": kind, "data": data, "content_type": ctype}
+    elif max_kind == "audio" and not ctype.startswith("audio/"):
+        ctype = "audio/mpeg"
+    elif max_kind == "file" and not ctype:
+        ctype = "application/octet-stream"
+    return {
+        "kind": max_kind,
+        "data": data,
+        "content_type": ctype,
+        "filename": (filename or "").strip()[:180],
+    }
 
 
 def collect_max_media_from_post(
     tg_post: TgPostFn,
     post: dict[str, Any],
 ) -> list[dict[str, Any]]:
-    """Best-effort photo/video bytes from a curated Telegram post dict."""
+    """Best-effort bytes for Max: photo, video, animation, audio, document."""
     out: list[dict[str, Any]] = []
     photo = str(post.get("photo_file_id") or "").strip()
     video = str(post.get("video_file_id") or "").strip()
     animation = str(post.get("animation_file_id") or "").strip()
+    document = str(post.get("document_file_id") or "").strip()
+    audio = str(post.get("audio_file_id") or "").strip()
+    voice = str(post.get("voice_file_id") or "").strip()
+    doc_name = str(post.get("document_file_name") or "").strip()
+
     if photo:
         item = _download_for_max(tg_post, photo, kind="image")
         if item:
@@ -530,8 +555,21 @@ def collect_max_media_from_post(
         if item:
             out.append(item)
     elif animation:
-        # GIF/MP4 animations → try as video for Max
-        item = _download_for_max(tg_post, animation, kind="video")
+        item = _download_for_max(tg_post, animation, kind="animation")
+        if item:
+            out.append(item)
+    if document:
+        item = _download_for_max(
+            tg_post, document, kind="document", filename=doc_name
+        )
+        if item:
+            out.append(item)
+    if audio:
+        item = _download_for_max(tg_post, audio, kind="audio")
+        if item:
+            out.append(item)
+    if voice:
+        item = _download_for_max(tg_post, voice, kind="voice")
         if item:
             out.append(item)
     return out
@@ -541,9 +579,9 @@ def collect_max_media_from_album(
     tg_post: TgPostFn,
     media_items: list[dict[str, Any]],
     *,
-    limit: int = 4,
+    limit: int = 10,
 ) -> list[dict[str, Any]]:
-    """Download up to `limit` album items for Max attachments."""
+    """Download up to `limit` album items for Max attachments (≤12 Max cap)."""
     out: list[dict[str, Any]] = []
     for item in media_items or []:
         if len(out) >= limit:
@@ -552,14 +590,18 @@ def collect_max_media_from_album(
         file_id = str(item.get("media") or "").strip()
         if not file_id:
             continue
-        kind = "video" if typ == "video" else "image" if typ == "photo" else ""
-        if not kind:
+        if typ == "video":
+            kind = "video"
+        elif typ == "photo":
+            kind = "image"
+        elif typ == "document":
+            kind = "document"
+        else:
             continue
         downloaded = _download_for_max(tg_post, file_id, kind=kind)
         if downloaded:
             out.append(downloaded)
     return out
-
 
 def _mirror_max_after_telegram(
     text: str,
@@ -618,6 +660,9 @@ def extract_post(message: dict[str, Any]) -> dict[str, Any]:
     video_file_id = None
     animation_file_id = None
     document_file_id = None
+    document_file_name = None
+    audio_file_id = None
+    voice_file_id = None
     media_kind = None
     media_group_id = str(message.get("media_group_id") or "").strip() or None
 
@@ -646,7 +691,24 @@ def extract_post(message: dict[str, Any]) -> dict[str, Any]:
                 media_kind = "photo"
             else:
                 document_file_id = document.get("file_id")
+                document_file_name = str(document.get("file_name") or "").strip() or None
                 media_kind = "document"
+        elif media_kind in {"photo", "video", "animation"} and not mime.startswith(
+            ("image/", "video/")
+        ):
+            # Rare: document alongside other media — still capture for Max
+            document_file_id = document.get("file_id")
+            document_file_name = str(document.get("file_name") or "").strip() or None
+
+    audio = message.get("audio") or {}
+    if isinstance(audio, dict) and audio.get("file_id"):
+        audio_file_id = audio.get("file_id")
+        media_kind = media_kind or "audio"
+
+    voice = message.get("voice") or {}
+    if isinstance(voice, dict) and voice.get("file_id"):
+        voice_file_id = voice.get("file_id")
+        media_kind = media_kind or "voice"
 
     # single-photo path if extract_media_item already set kinds above; keep animation
     photos = message.get("photo") or []
@@ -690,6 +752,9 @@ def extract_post(message: dict[str, Any]) -> dict[str, Any]:
         "video_file_id": video_file_id,
         "animation_file_id": animation_file_id,
         "document_file_id": document_file_id,
+        "document_file_name": document_file_name,
+        "audio_file_id": audio_file_id,
+        "voice_file_id": voice_file_id,
         "media_kind": media_kind,
         "media_group_id": media_group_id,
         "message_id": message.get("message_id"),
@@ -1412,6 +1477,8 @@ def handle_owner_message(
         or post.get("video_file_id")
         or post.get("animation_file_id")
         or post.get("document_file_id")
+        or post.get("audio_file_id")
+        or post.get("voice_file_id")
     )
     if not source and not has_media:
         tg_post(
