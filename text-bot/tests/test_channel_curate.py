@@ -177,6 +177,15 @@ def test_entities_to_html_bold():
     assert html == "<b>Hello</b>"
 
 
+def test_entities_to_html_survives_split_emoji_surrogate():
+    # Emoji = 2 UTF-16 units; entity covering only the first half must not crash.
+    text = "👍Hi"
+    entities = [{"type": "bold", "offset": 0, "length": 1}]
+    html = channel_curate.entities_to_html(text, entities)
+    assert isinstance(html, str)
+    assert "Hi" in html
+
+
 def test_extract_post_keeps_caption_entities():
     msg = {
         "caption": "Новость",

@@ -331,8 +331,9 @@ def entities_to_html(text: str, entities: list[Any] | None) -> str:
     if not entities:
         return html_escape(raw)
 
-    # Work in UTF-16 code units (Telegram entity offsets)
-    encoded = raw.encode("utf-16-le")
+    # Work in UTF-16 code units (Telegram entity offsets).
+    # Encoding may need surrogatepass if TG text already carries lone surrogates.
+    encoded = raw.encode("utf-16-le", errors="surrogatepass")
     units = [encoded[i : i + 2] for i in range(0, len(encoded), 2)]
 
     opens: dict[int, list[str]] = {}
@@ -396,7 +397,8 @@ def entities_to_html(text: str, entities: list[Any] | None) -> str:
             out.append(tag)
         for tag in opens.get(i, []):
             out.append(tag)
-        ch = unit.decode("utf-16-le")
+        # Unpaired UTF-16 surrogates appear in some TG entity slices — keep going.
+        ch = unit.decode("utf-16-le", errors="surrogatepass")
         out.append(html_escape(ch))
     for tag in closes.get(len(units), []):
         out.append(tag)
@@ -586,7 +588,13 @@ def extract_post(message: dict[str, Any]) -> dict[str, Any]:
         forward_from = str(message.get("forward_sender_name"))
 
     # Prefer original Telegram formatting when we publish without LLM rewrite
-    text_html = entities_to_html(raw_text, entities) if text else ""
+    text_html = ""
+    if text:
+        try:
+            text_html = entities_to_html(raw_text, entities)
+        except Exception:
+            logger.exception("entities_to_html failed — using plain text")
+            text_html = html_escape(raw_text)
 
     return {
         "text": text,
