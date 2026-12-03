@@ -4,6 +4,15 @@
 
 Формат записи: дата (МСК), автор, цель, файлы, изменение, проверка, статус, следующий шаг/ограничение.
 
+## 2026-12-04 ~02:25 МСК — Cursor: merged PR #132 Max mirror
+
+- Цель: влить Max channel-curate mirror и закрыть cleanup.
+- Файлы: merge `192dafe` → `main` (PR #132).
+- Изменение: live C4B уже на merged tip; `MAX_CURATE_CHANNEL_LINK=https://max.ru/channel_epoch_z`; Dolina smoke на Max — корректный клип.
+- Проверка: unit 29; Max latest mid `…5cfe30b0` video+Долина; service active.
+- Статус: done / merged.
+- Следующий шаг: ротация Max token после paste в Project chat (опционально).
+
 ## 2026-12-04 ~02:15 МСК — Cursor: Max all-media mirror + Dolina smoke
 
 - Цель: зеркалить в Max всё медиа (video/photo/docs/audio), не text-only; футер/empty/join фиксы; TG `📣 | Max`.
