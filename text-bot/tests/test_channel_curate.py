@@ -94,6 +94,31 @@ def test_prepare_body_media_only_no_invent_without_bytes(monkeypatch):
     assert out == ""
 
 
+def test_trim_short_comment_keeps_short():
+    assert channel_curate._trim_short_comment("Коротко.") == "Коротко."
+    long = "А" * 400
+    trimmed = channel_curate._trim_short_comment(long, limit=80)
+    assert len(trimmed) <= 81
+    assert trimmed.endswith("…")
+
+
+def test_extract_post_captures_video_size():
+    msg = {
+        "caption": "Такер - красавчик)",
+        "video": {
+            "file_id": "v1",
+            "file_size": 73028206,
+            "duration": 2003,
+            "file_name": "tucker.mp4",
+        },
+    }
+    post = channel_curate.extract_post(msg)
+    assert post["video_file_id"] == "v1"
+    assert post["video_file_size"] == 73028206
+    assert post["video_duration"] == 2003
+    assert post["video_file_name"] == "tucker.mp4"
+
+
 def test_prepare_body_without_key_keeps_source_html():
     out = channel_curate.prepare_body(
         source="Сырой текст",

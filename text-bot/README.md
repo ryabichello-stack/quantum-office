@@ -19,7 +19,11 @@
 
 ### Max (зеркало канала)
 
-После успешной публикации в Telegram тот же curated текст уходит в Max (`format=html`) вместе с фото/видео (загрузка через `/uploads`, лимит Telegram Bot getFile ~20MB). Футер — публичный URL канала (`https://max.ru/channel_epoch_z`), **не** `max.ru/join/…`. Пустой текст без медиа не постится. Токен и `chat_id` — только в `/opt/channel-curate/.env` / Cursor secrets.
+После успешной публикации в Telegram тот же curated текст уходит в Max (`format=html`) вместе с фото/видео/файлами (загрузка через `/uploads`). Футер — публичный URL канала (`https://max.ru/channel_epoch_z`), **не** `max.ru/join/…`. Пустой текст без медиа не постится. Токен и `chat_id` — только в `/opt/channel-curate/.env` / Cursor secrets.
+
+**Файлы ≳20MB:** Bot API `getFile` отказывается (`file is too big`). Нужны `TELEGRAM_API_ID` + `TELEGRAM_API_HASH` — тогда curate качает через MTProto (Telethon + HTTP proxy). Длинные/тяжёлые ролики в Max уходят как `file` (нативный `video` у Max часто зависает в `not.processed`). Ручной догон: `scripts/max_backfill_channel_media.py --message-id N`.
+
+**Тонкие подписи:** если текст владельца пустой/короткий (&lt;80), smart-режим пишет короткий комментарий по сути контента (vision для фото/кадра, иначе essence по тексту/имени файла) — для видео, картинки, текста и файла.
 
 ### Как пользоваться после ключа
 

@@ -80,3 +80,12 @@ def test_status_shape(monkeypatch):
     assert st["has_token"] is True
     assert st["channel_link"] == "https://max.ru/channel_epoch_z"
     assert "token" not in st  # never expose secret
+
+
+def test_prefer_file_for_heavy_video():
+    light = {"data": b"x" * 1_000_000, "duration": 30}
+    heavy = {"data": b"x" * 50_000_000, "duration": 30}
+    long = {"data": b"x" * 5_000_000, "duration": 900}
+    assert max_curate._prefer_file_for_video(light) is False
+    assert max_curate._prefer_file_for_video(heavy) is True
+    assert max_curate._prefer_file_for_video(long) is True
