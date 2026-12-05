@@ -4,14 +4,22 @@
 
 Формат записи: дата (МСК), автор, цель, файлы, изменение, проверка, статус, следующий шаг/ограничение.
 
+## 2026-12-05 ~15:46 МСК — Cursor: merged PR #134 (any-size Max mirror)
+
+- Цель: подтвердить live any-size forward→Max и влить PR.
+- Файлы: merge `4b08841` → `main` (PR #134).
+- Изменение: C4B уже на MTProto+Max file path; `channel-curate` active; API_ID/HASH wired.
+- Проверка: mtproto.enabled + proxy; Max enabled; unit 32; #814 live on Max as file.
+- Статус: done / merged.
+- Ограничение: наш upload cap в Max — file ≤500MB / video ≤240MB (тяжёлые → file). Bot API 20MB больше не блокер.
+
 ## 2026-12-05 ~15:40 МСК — Cursor: Max >20MB MTProto + short content captions
 
 - Цель: починить пропуск Max для `epoch_z/814` (~70MB, Bot API getFile too big); догнать видео в Max; короткие комментарии по смыслу при тонком тексте владельца (видео/фото/текст/файл).
 - Файлы: `text-bot/tg_mtproto.py`, `channel_curate.py`, `max_curate.py`, `scripts/max_backfill_channel_media.py`, tests, README, `.env.example`, CHANGELOG.
-- Изменение: MTProto download через Telethon+HTTP proxy; Max video→file для длинных/тяжёлых; vision/essence короткие комментарии; live backfill #814 as Max file `mid.…2590`; восстановлен Zoomers после ошибочного delete.
+- Изменение: MTProto download через Telethon+HTTP proxy; Max video→file для длинных/тяжёлых; vision/essence короткие комментарии; live backfill #814 as Max file; восстановлен Zoomers после ошибочного delete.
 - Проверка: unit tests; C4B download 73MB OK; Max file post OK; Zoomers video restored.
-- Статус: in progress / PR.
-- Следующий шаг: deploy + `TELEGRAM_API_ID/HASH` в `/opt/channel-curate/.env`; при желании переподписать #814.
+- Статус: superseded / merged as #134.
 
 ## 2026-12-04 ~02:25 МСК — Cursor: merged PR #132 Max mirror
 
