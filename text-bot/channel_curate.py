@@ -21,6 +21,7 @@ from typing import Any, Callable
 
 import max_curate
 import tg_mtproto
+import video_av_caption
 
 TgPostFn = Callable[..., dict[str, Any]]
 
@@ -509,6 +510,7 @@ def status() -> dict[str, Any]:
         "auto_publish": not confirm_required(),
         "max": max_curate.status(),
         "mtproto": tg_mtproto.status(),
+        "av_caption": video_av_caption.status(),
     }
 
 
@@ -1231,6 +1233,119 @@ def vision_file_id_from_message(message: dict[str, Any]) -> str | None:
     return None
 
 
+def _video_blob_from_message(message: dict[str, Any]) -> dict[str, Any] | None:
+    """Return Telegram video/animation/video-document blob if present."""
+    for key in ("video", "animation"):
+        blob = message.get(key)
+        if isinstance(blob, dict) and blob.get("file_id"):
+            return blob
+    document = message.get("document")
+    if isinstance(document, dict) and document.get("file_id"):
+        mime = str(document.get("mime_type") or "").lower()
+        name = str(document.get("file_name") or "").lower()
+        if mime.startswith("video/") or name.endswith((".mp4", ".m4v", ".mov", ".webm")):
+            return document
+    return None
+
+
+def _download_video_to_temp(
+    tg_post: TgPostFn,
+    message: dict[str, Any],
+    *,
+    chat_id: Any,
+) -> Path | None:
+    """Fetch video bytes for A/V sampling: Bot API first, else MTProto on this message."""
+    blob = _video_blob_from_message(message)
+    if not blob:
+        return None
+    file_id = str(blob.get("file_id") or "").strip()
+    size = int(blob.get("file_size") or 0)
+    max_bytes = video_av_caption.max_video_bytes()
+    if size and size > max_bytes:
+        logger.warning(
+            "A/V skip: video too large for caption path size=%s max=%s",
+            size,
+            max_bytes,
+        )
+        return None
+
+    data: bytes | None = None
+    mime = "video/mp4"
+    # Bot API works under ~20MB; skip the doomed getFile when size is known-large.
+    if file_id and (not size or size <= BOT_API_GETFILE_SOFT):
+        downloaded = download_telegram_file(
+            tg_post, file_id, max_bytes=min(max_bytes, BOT_API_GETFILE_LIMIT)
+        )
+        if downloaded:
+            data, mime = downloaded
+
+    if data is None and tg_mtproto.enabled():
+        mid = int(message.get("message_id") or 0)
+        if chat_id is not None and mid:
+            mt = tg_mtproto.download_channel_media(
+                chat_id=chat_id,
+                message_id=mid,
+                max_bytes=max_bytes,
+            )
+            if mt:
+                data, mime, _fname = mt
+
+    if not data:
+        return None
+    suffix = ".webm" if "webm" in (mime or "") else ".mp4"
+    try:
+        return video_av_caption.write_temp_video(data, suffix=suffix)
+    except Exception:
+        logger.exception("A/V temp video write failed")
+        return None
+
+
+def collect_av_evidence_for_message(
+    tg_post: TgPostFn,
+    message: dict[str, Any],
+    *,
+    chat_id: Any,
+    openai_api_key: str,
+) -> tuple[list[bytes], str]:
+    """Sample frames + short Whisper transcript for a video message.
+
+    Returns (frames, transcript). Empty on skip/failure — caller falls back to thumb.
+    """
+    if not video_av_caption.enabled():
+        return [], ""
+    if not video_av_caption.tools_available():
+        logger.warning("A/V caption skipped: ffmpeg/ffprobe not on PATH")
+        return [], ""
+    if not _video_blob_from_message(message):
+        return [], ""
+    if not (openai_api_key or "").strip():
+        return [], ""
+
+    blob = _video_blob_from_message(message) or {}
+    duration_hint = None
+    try:
+        if blob.get("duration") is not None:
+            duration_hint = float(blob.get("duration") or 0) or None
+    except (TypeError, ValueError):
+        duration_hint = None
+
+    path = _download_video_to_temp(tg_post, message, chat_id=chat_id)
+    if not path:
+        return [], ""
+    try:
+        evidence = video_av_caption.gather_evidence(
+            path,
+            openai_api_key=openai_api_key,
+            duration_hint=duration_hint,
+        )
+        return list(evidence.get("frames") or []), str(evidence.get("transcript") or "")
+    finally:
+        try:
+            path.unlink(missing_ok=True)
+        except Exception:
+            pass
+
+
 def compose_post_html(body: str, *, channel_id: str | None = None) -> str:
     """Sanitize Telegram HTML body + append clickable footer.
 
@@ -1264,27 +1379,50 @@ def prepare_body(
     media_bytes: bytes | None = None,
     media_mime: str | None = None,
     file_name: str = "",
+    av_frames: list[bytes] | None = None,
+    av_transcript: str = "",
 ) -> str:
     """Smart format existing text; short content-aware comment when text is thin.
 
     TELEGRAM_CURATE_REWRITE_MODE:
-      smart — default; format with LLM; vision/essence if empty/short text
+      smart — default; format with LLM; A/V → vision/essence if empty/short text
       off / light — original text only (+ strip foreign CTA)
 
     Applies to video / photo / text / file: thin owner text (<80 chars) should become
     a short comment reflecting the content's meaning — not a long essay and not an
     empty quip that ignores the media.
+
+    For video, prefer sampled frames + short audio transcript (Hermes stack) over a
+    single Telegram thumb frame.
     """
     src = (source or "").strip()
     mode = rewrite_mode()
     original = _passthrough_body(src, source_html) if src else ""
     thin = not src or len(src) < 80
     fname = (file_name or "").strip()
+    frames = list(av_frames or [])
+    transcript = (av_transcript or "").strip()
 
     if mode in {"off", "light"} or not (openai_api_key or "").strip():
         return original
 
-    # Thin text + media frame → short vision comment (preferred)
+    # Thin text + A/V evidence (multi-frame + optional Whisper) → preferred for video
+    if thin and (frames or transcript):
+        try:
+            caption = video_av_caption.caption_from_av(
+                frames=frames,
+                transcript=transcript,
+                owner_text=src,
+                openai_api_key=openai_api_key,
+                model=model,
+            )
+            caption = sanitize_telegram_html(caption)
+            if caption:
+                return caption
+        except Exception:
+            logger.exception("A/V caption failed — falling back to single-frame vision")
+
+    # Thin text + media frame → short vision comment (photo / thumb fallback)
     if has_media and media_bytes and thin:
         try:
             caption = caption_from_vision(
@@ -1690,8 +1828,9 @@ def handle_owner_message(
                 "text": (
                     "Лента «Заметки эпохи»\n\n"
                     "Перешлите сюда пост (текст / фото / видео / карусель):\n"
-                    "• текст — публикую как есть (без бездушного переписывания);\n"
-                    "• только фото/видео — как есть, без выдуманной подписи;\n"
+                    "• текст — оформляю аккуратно (smart) или как есть (off/light);\n"
+                    "• фото/видео с коротким текстом — короткий комментарий по сути;\n"
+                    "• видео: звук (короткий транскрипт) + несколько кадров, не только превью;\n"
                     "• альбом — целиком; в конце ссылка на канал.\n"
                     "REWRITE_MODE=smart|off|light (prod: smart)\n"
                     "После Telegram — зеркало текста в Max (если MAX_CURATE_* заданы).\n\n"
@@ -1767,6 +1906,10 @@ def handle_owner_message(
                     f"link={st['channel_link']}\n"
                     f"auto_publish={st['auto_publish']}\n"
                     f"owners={st['owners']}\n"
+                    f"av.enabled={(st.get('av_caption') or {}).get('enabled')}\n"
+                    f"av.ffmpeg={(st.get('av_caption') or {}).get('ffmpeg')}\n"
+                    f"av.frames={(st.get('av_caption') or {}).get('frames')}\n"
+                    f"av.audio_s={(st.get('av_caption') or {}).get('audio_s')}\n"
                     f"max.enabled={mx.get('enabled')}\n"
                     f"max.chat_id={mx.get('chat_id')}\n"
                     f"max.link={mx.get('channel_link')}"
@@ -1831,12 +1974,27 @@ def handle_owner_message(
 
     media_bytes: bytes | None = None
     media_mime: str | None = None
-    if has_media and rewrite_mode() == "smart" and (not source or len(source) < 80):
-        vid = vision_file_id_from_message(message)
-        if vid:
-            downloaded = download_telegram_file(tg_post, vid)
-            if downloaded:
-                media_bytes, media_mime = downloaded
+    av_frames: list[bytes] = []
+    av_transcript = ""
+    thin_text = not source or len(source) < 80
+    if has_media and rewrite_mode() == "smart" and thin_text:
+        # Video: cheap A/V path (few frames + short Whisper) before thumb-only vision.
+        if _video_blob_from_message(message):
+            try:
+                av_frames, av_transcript = collect_av_evidence_for_message(
+                    tg_post,
+                    message,
+                    chat_id=chat_id,
+                    openai_api_key=openai_api_key,
+                )
+            except Exception:
+                logger.exception("A/V evidence gather failed")
+        if not av_frames:
+            vid = vision_file_id_from_message(message)
+            if vid:
+                downloaded = download_telegram_file(tg_post, vid)
+                if downloaded:
+                    media_bytes, media_mime = downloaded
 
     try:
         body = prepare_body(
@@ -1850,6 +2008,8 @@ def handle_owner_message(
             file_name=str(
                 post.get("video_file_name") or post.get("document_file_name") or ""
             ),
+            av_frames=av_frames,
+            av_transcript=av_transcript,
         )
     except Exception as exc:
         logger.exception("rewrite failed")

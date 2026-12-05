@@ -4,6 +4,15 @@
 
 Формат записи: дата (МСК), автор, цель, файлы, изменение, проверка, статус, следующий шаг/ограничение.
 
+## 2026-12-05 ~16:00 МСК — Cursor: Hermes A/V captions for channel-curate video
+
+- Цель: подписи к видео по звуку+картинке (не только thumb), дёшево и быстро через стек Hermes/OpenAI.
+- Файлы: `text-bot/video_av_caption.py`, `channel_curate.py`, tests, README, `.env.example`, CHANGELOG.
+- Изменение: ffmpeg → 3 кадра + ≤60s mono → Whisper → один multimodal call (`gpt-6.1-terra`); MTProto download если Bot API >20MB; фоллбек thumb/essence.
+- Проверка: unit tests; локальный ffmpeg smoke (2s test mp4 → frames+audio).
+- Статус: PR.
+- Ограничение: нужен `ffmpeg`/`ffprobe` на C4B и тот же `OPENAI_API_KEY` (whisper-1). Отдельных Hermes run-creds нет — используется ключ модели стека.
+
 ## 2026-12-05 ~15:46 МСК — Cursor: merged PR #134 (any-size Max mirror)
 
 - Цель: подтвердить live any-size forward→Max и влить PR.
