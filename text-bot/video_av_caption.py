@@ -120,17 +120,28 @@ def probe_duration_seconds(video_path: Path) -> float | None:
         return None
 
 
+def analysis_window_seconds(duration: float | None) -> float:
+    """How far into the clip we sample — longer for long talks, still cheap."""
+    if not duration or duration <= 1.5:
+        return 1.0
+    # Short clips: whole thing. Medium: ~3 min. Long talks: first ~8 min (not full 33).
+    if duration <= 90:
+        return duration
+    if duration <= 600:
+        return min(duration, 240.0)
+    return min(duration, 480.0)
+
+
 def _frame_timestamps(duration: float | None, n: int) -> list[float]:
-    """Spread frames across the clip; for long clips stay in the first window."""
+    """Spread frames across the analysis window (not only cold open / thumb)."""
     n = max(1, n)
     if not duration or duration <= 1.5:
         return [0.3]
-    # Cap analysis window so a 33min clip does not burn tokens on the whole timeline.
-    window = min(duration, max(max_audio_seconds() * 2.5, 90.0), 180.0)
+    window = analysis_window_seconds(duration)
     if n == 1:
-        return [min(1.0, window * 0.15)]
-    # Avoid exact 0 / EOF (black frames / encoder flush).
-    return [max(0.2, window * (i + 1) / (n + 1)) for i in range(n)]
+        return [min(max(0.5, window * 0.35), max(0.3, window - 0.3))]
+    # Bias slightly past the cold-open (skip pure title cards when possible).
+    return [max(0.4, window * (0.18 + 0.7 * i / max(n - 1, 1))) for i in range(n)]
 
 
 def extract_jpeg_frames(
@@ -188,10 +199,12 @@ def extract_jpeg_frames(
 def extract_audio_slice(
     video_path: Path,
     *,
+    start_s: float = 0.0,
     max_seconds: float | None = None,
 ) -> bytes | None:
-    """Mono 16kHz mp3 from the start — cheap Whisper input, no full remux watch."""
+    """Mono 16kHz mp3 slice — cheap Whisper input, no full remux watch."""
     secs = max_audio_seconds() if max_seconds is None else max_seconds
+    start = max(0.0, float(start_s or 0.0))
     with tempfile.TemporaryDirectory(prefix="curate_av_audio_") as tmp:
         out = Path(tmp) / "slice.mp3"
         cmd = [
@@ -199,6 +212,8 @@ def extract_audio_slice(
             "-hide_banner",
             "-loglevel",
             "error",
+            "-ss",
+            f"{start:.2f}",
             "-i",
             str(video_path),
             "-t",
@@ -230,6 +245,17 @@ def extract_audio_slice(
         if len(data) < 800:
             return None
         return data
+
+
+def _audio_slice_starts(duration: float | None, slice_s: float) -> list[float]:
+    """One or two windows: cold-open + mid-window (skip intro music on long talks)."""
+    if not duration or duration <= slice_s + 5:
+        return [0.0]
+    window = analysis_window_seconds(duration)
+    second = max(slice_s * 0.6, min(window * 0.45, max(0.0, window - slice_s)))
+    if second < slice_s * 0.5:
+        return [0.0]
+    return [0.0, second]
 
 
 def transcribe_audio(
@@ -288,28 +314,44 @@ def gather_evidence(
         return {"frames": [], "transcript": "", "duration": duration_hint}
     dur = duration_hint if duration_hint and duration_hint > 0 else probe_duration_seconds(video_path)
     frames = extract_jpeg_frames(video_path, duration=dur)
-    transcript = ""
-    audio = extract_audio_slice(video_path)
-    if audio:
-        transcript = transcribe_audio(audio, openai_api_key=openai_api_key)
+    slice_s = min(45.0, max_audio_seconds())
+    parts: list[str] = []
+    for start in _audio_slice_starts(dur, slice_s):
+        audio = extract_audio_slice(video_path, start_s=start, max_seconds=slice_s)
+        if not audio:
+            continue
+        piece = transcribe_audio(audio, openai_api_key=openai_api_key)
+        if piece and piece not in parts:
+            parts.append(piece)
+        # Enough speech already — skip second Whisper call
+        if parts and sum(len(p) for p in parts) >= 280:
+            break
+    transcript = "\n".join(parts).strip()
+    if len(transcript) > 1800:
+        transcript = transcript[:1800].rsplit(" ", 1)[0] + "…"
     logger.info(
-        "av evidence frames=%s transcript_chars=%s duration=%s",
+        "av evidence frames=%s transcript_chars=%s duration=%s slices=%s",
         len(frames),
         len(transcript),
         dur,
+        len(parts),
     )
     return {"frames": frames, "transcript": transcript, "duration": dur}
 
 
-AV_CAPTION_SYSTEM = """Ты редактор канала «Заметки эпохи». Тебе дают несколько кадров ролика и (если есть) короткий транскрипт звука.
+AV_CAPTION_SYSTEM = """Ты редактор канала «Заметки эпохи». Тебе дают несколько кадров ролика и (часто) короткий транскрипт звука.
+
+ЗАДАЧА: короткий СМЫСЛОВОЙ комментарий — о чём ролик по сути (тема / тезис), 1–2 предложения.
 
 ГЛАВНОЕ:
-• Опирайся на кадры И на речь/звук (если транскрипт не пустой) — не только на превью.
-• Короткий комментарий: 1–2 предложения, обычно до ~220 символов.
+• Если есть транскрипт речи — ОН главный источник смысла; кадры уточняют, кто/где.
+• Конкретно: кто говорит / о чём спор / какая мысль. Не «атмосфера интервью».
+• ЗАПРЕЩЕНО: «красавчик)», «огонь», «топ», «вау», «жесть», одни эмодзи, повтор пустой реплики владельца.
 • Не выдумывай имена, цифры, даты, бренды и события, которых нет в кадрах / транскрипте / реплике владельца.
-• Реплика владельца — тон, не замена смысла ролика.
-• Без #хештегов и чужих CTA. Без Markdown и без <ul>/<ol>/<li>/<br>/<p>/<div>.
+• Реплика владельца — только тон, не замена смысла ролика.
+• Обычно 80–220 символов. Без #хештегов и чужих CTA.
 • Только Telegram HTML при необходимости: <b> <i> <u> <s> <code> <a href="">.
+Без Markdown и без <ul>/<ol>/<li>/<br>/<p>/<div>.
 Не добавляй подпись канала. Верни ТОЛЬКО текст комментария."""
 
 
@@ -323,38 +365,47 @@ def caption_from_av(
     trim_fn=None,
     vision_model_fn=None,
     supports_temperature_fn=None,
+    senseful_fn=None,
 ) -> str:
     """One Hermes-stack multimodal call over sampled frames + transcript."""
     if not (openai_api_key or "").strip():
-        return (owner_text or "").strip()
+        return ""
     if not frames and not (transcript or "").strip():
-        return (owner_text or "").strip()
+        return ""
 
     from openai import OpenAI
 
     # Lazy import defaults from channel_curate to avoid circular import at module load.
-    if trim_fn is None or vision_model_fn is None or supports_temperature_fn is None:
+    if (
+        trim_fn is None
+        or vision_model_fn is None
+        or supports_temperature_fn is None
+        or senseful_fn is None
+    ):
         import channel_curate as cc
 
         trim_fn = trim_fn or cc._trim_short_comment
         vision_model_fn = vision_model_fn or cc.vision_model
         supports_temperature_fn = supports_temperature_fn or cc._supports_custom_temperature
+        senseful_fn = senseful_fn or cc.caption_is_senseful
 
     client = OpenAI(api_key=openai_api_key)
     owner = (owner_text or "").strip()
     use_model = vision_model_fn(model)
     bits = [
-        "Дай короткий комментарий (1–2 предложения) по сути ролика для «Заметки эпохи».",
+        "Короткий СМЫСЛОВОЙ комментарий (1–2 предложения) для «Заметки эпохи».",
+        "Обязательно: тема/тезис ролика. Запрещены пустой восторг и повтор реплики владельца.",
     ]
     if owner:
-        bits.append(
-            f"Реплика владельца (тон можно учесть, но не заменяй ею смысл ролика): {owner}"
-        )
+        bits.append(f"Реплика владельца (только тон): {owner}")
     if (transcript or "").strip():
-        bits.append(f"Транскрипт звука (начало ролика):\n{(transcript or '').strip()}")
+        bits.append(
+            "Транскрипт звука (главный источник смысла):\n"
+            + (transcript or "").strip()
+        )
     else:
-        bits.append("Транскрипт звука недоступен — опирайся на кадры.")
-    bits.append("Отрази идею/смысл. Без выдуманных фактов и хештегов.")
+        bits.append("Транскрипт звука недоступен — опирайся на кадры, всё равно назови тему.")
+    bits.append("Без выдуманных фактов и хештегов.")
 
     content: list[dict[str, Any]] = [{"type": "text", "text": "\n".join(bits)}]
     for raw in frames[: frame_count()]:
@@ -374,10 +425,16 @@ def caption_from_av(
         ],
     }
     if supports_temperature_fn(use_model):
-        kwargs["temperature"] = 0.5
+        kwargs["temperature"] = 0.3
     resp = client.chat.completions.create(**kwargs)
     out = trim_fn(resp.choices[0].message.content or "")
-    return out or owner
+    if out and senseful_fn(out, owner_text=owner, transcript=transcript or ""):
+        return out
+    logger.info("A/V caption rejected as empty praise / quip echo: %s", (out or "")[:80])
+    # Prefer a longer non-quip model line over owner echo; else empty → fallback chain.
+    if out and len(out) >= 60 and senseful_fn(out, owner_text="", transcript=transcript or ""):
+        return out
+    return ""
 
 
 def write_temp_video(data: bytes, *, suffix: str = ".mp4") -> Path:

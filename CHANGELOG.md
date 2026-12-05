@@ -12,6 +12,7 @@
 
 ### Added
 - Channel-curate video captions: cheap A/V path — `ffmpeg` samples a few JPEG frames + short mono audio → Whisper transcript → one Hermes-stack multimodal caption (`text-bot/video_av_caption.py`). Falls back to Telegram thumb vision, then text essence. Toggle `TELEGRAM_CURATE_AV_CAPTION` (default on).
+- Caption quality gate: reject empty praise / owner-quip echoes (`красавчик)`, `огонь`…); A/V prompts prioritize transcript topic; long clips sample a second audio window past the cold-open.
 
 ### Fixed
 - Max large-video mirror: Telegram Bot API `getFile` ≳20MB → MTProto download (`TELEGRAM_API_ID`/`HASH` + proxy); long/heavy clips post to Max as `file` when native `video` never leaves `not.processed`. Backfill script `text-bot/scripts/max_backfill_channel_media.py`.

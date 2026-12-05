@@ -22,8 +22,17 @@ def test_frame_timestamps_spread_and_cap_long_clip():
     stamps = video_av_caption._frame_timestamps(2003.0, 3)
     assert len(stamps) == 3
     assert stamps[0] < stamps[1] < stamps[2]
-    # Long clip: stay inside first analysis window (< ~3 min), not 33 min deep.
-    assert stamps[-1] < 200.0
+    # Long clip: first ~8 min window, not 33 min deep; past cold-open.
+    assert stamps[0] >= 0.4
+    assert stamps[-1] < 480.0
+    assert stamps[-1] > 60.0
+
+
+def test_audio_slice_starts_long_clip():
+    starts = video_av_caption._audio_slice_starts(2003.0, 45.0)
+    assert starts[0] == 0.0
+    assert len(starts) == 2
+    assert starts[1] > 30.0
 
 
 def test_silence_hallucination_filter():
@@ -32,6 +41,16 @@ def test_silence_hallucination_filter():
     )
     assert not video_av_caption._looks_like_silence_hallucination(
         "Такер говорит про выборы в США"
+    )
+
+
+def test_caption_is_senseful_rejects_quips():
+    assert channel_curate.caption_is_senseful("Такер - красавчик)", owner_text="Такер - красавчик)") is False
+    assert channel_curate.caption_is_senseful("огонь 🔥") is False
+    assert channel_curate.caption_is_senseful(
+        "Такер Карлсон разбирает выборы в США — коротко и зло.",
+        owner_text="Такер - красавчик)",
+        transcript="выборы в США",
     )
 
 

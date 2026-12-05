@@ -60,15 +60,16 @@ REWRITE_SYSTEM = """Ты редактор канала «Заметки эпох
 ОФОРМЛЕНИЕ: только Telegram HTML <b> <i> <u> <s> <code> <a href="">.
 Верни ТОЛЬКО текст поста, без пояснений и без ```."""
 
-VISION_SYSTEM = """Ты редактор канала «Заметки эпохи». Смотришь фото / кадр видео / превью файла и пишешь КОРОТКИЙ комментарий.
+VISION_SYSTEM = """Ты редактор канала «Заметки эпохи». Смотришь фото / кадр видео / превью файла и пишешь КОРОТКИЙ смысловой комментарий.
 
 ГЛАВНОЕ:
-• Пойми суть, смысл и идею того, что изображено / о чём ролик, и отрази это в 1–2 коротких предложениях.
-• Если у владельца есть короткая реплика — учти тон, но НЕ копируй пустые восклицания вроде «красавчик)» вместо смысла.
-• Умный юмор / ирония уместны, без пошлости и без выдуманных фактов.
+• Скажи О ЧЁМ материал: тема, суть, идея — конкретно (кто/что/о чём), не «атмосфера» и не пустой восторг.
+• Запрещено: «красавчик)», «огонь», «топ», «вау», «жесть», «имба», одни эмодзи, пересказ пустой реплики владельца без смысла кадра.
+• Если у владельца короткая реплика — учти тон, но смысл бери из того, что видно.
+• Умный юмор уместен только поверх факта; без пошлости и без выдуманных новостей.
 • Не выдумывай имена, цифры, даты, бренды и события, которых не видно и нет во фразе владельца.
 • Не добавляй #хештеги и чужие CTA.
-• ЖЁСТКО коротко: максимум 1–2 предложения (обычно до ~220 символов). Не пресс-релиз и не лента.
+• ЖЁСТКО коротко: 1–2 предложения, обычно 80–220 символов. Не пресс-релиз.
 
 ОФОРМЛЕНИЕ: только Telegram HTML <b> <i> <u> <s> <code> <a href="">.
 Без Markdown и без <ul>/<ol>/<li>/<br>/<p>/<div>.
@@ -76,10 +77,11 @@ VISION_SYSTEM = """Ты редактор канала «Заметки эпох�
 
 TEXT_ESSENCE_SYSTEM = """Ты редактор канала «Заметки эпохи».
 
-Задача: по данному материалу (текст новости / название файла / короткая реплика владельца) дать КОРОТКИЙ комментарий — суть, смысл и идея в 1–2 предложениях.
+Задача: по материалу (текст / имя файла / короткая реплика) дать КОРОТКИЙ смысловой комментарий — о чём это по сути, 1–2 предложения.
 
 ГЛАВНОЕ:
-• Не раздувай и не пиши эссе. Обычно до ~220 символов.
+• Конкретная тема/суть, не пустой восторг и не повтор восклицания владельца («красавчик)» и т.п.).
+• Не раздувай. Обычно 80–220 символов.
 • Сохрани факты из входа; не выдумывай новое.
 • Лёгкая ирония уместна, без пошлости.
 • Не добавляй #хештеги и чужие CTA.
@@ -1059,6 +1061,65 @@ def _trim_short_comment(text: str, *, limit: int = 280) -> str:
     return cut[:limit].rstrip() + "…"
 
 
+_EMPTY_PRAISE = (
+    "красавчик",
+    "красава",
+    "огонь",
+    "имба",
+    "топчик",
+    "вау",
+    "жесть",
+    "пиздец",
+    "ахаха",
+    "лол",
+    "lol",
+    "lmao",
+    "🔥",
+    "😂",
+    "🤣",
+    "❤️",
+    "💯",
+)
+
+
+def caption_is_senseful(
+    caption: str,
+    *,
+    owner_text: str = "",
+    transcript: str = "",
+    min_chars: int = 40,
+) -> bool:
+    """Reject empty praise / owner-quip echoes that ignore content meaning."""
+    out = _clean_model_text(caption or "")
+    if len(out) < min_chars:
+        return False
+    low = out.lower()
+    # Pure emoji / punctuation
+    letters = re.sub(r"[^\wа-яё]+", "", low, flags=re.I | re.U)
+    if len(letters) < 24:
+        return False
+    # Caption is mostly empty praise tokens
+    praise_hits = sum(1 for p in _EMPTY_PRAISE if p in low)
+    if praise_hits and len(letters) < 60:
+        return False
+    owner = (owner_text or "").strip()
+    if owner and len(owner) < 80:
+        # Near-copy of thin owner quip → not a content caption
+        o = re.sub(r"[^\wа-яё]+", "", owner.lower(), flags=re.I | re.U)
+        if o and (o in letters or letters in o or letters.startswith(o[: max(8, len(o) // 2)])):
+            # Allow if transcript clearly informs a longer meaningful line
+            if not (transcript or "").strip() or len(out) < max(60, len(owner) + 25):
+                return False
+    # Must look like a statement about a topic (has a content word beyond filler)
+    fillers = ("это", "вот", "ну", "просто", "короче", "смотрите", "смотрите")
+    content = letters
+    for f in fillers:
+        content = content.replace(f, "")
+    if len(content) < 20:
+        return False
+    return True
+
+
 def caption_from_vision(
     *,
     image_bytes: bytes,
@@ -1078,13 +1139,15 @@ def caption_from_vision(
     media_type = (mime or "image/jpeg").split(";")[0].strip() or "image/jpeg"
     owner = (owner_text or "").strip()
     prompt = (
-        "Дай короткий комментарий (1–2 предложения) по сути кадра для «Заметки эпохи».\n"
+        "Напиши короткий СМЫСЛОВОЙ комментарий (1–2 предложения) для «Заметки эпохи».\n"
+        "Обязательно: о чём кадр / о чём речь по сути (тема), не пустой восторг.\n"
+        "Запрещено: «красавчик)», «огонь», «топ», одни эмодзи, повтор реплики владельца без смысла.\n"
         + (
-            f"Реплика владельца (тон можно учесть, но не заменяй ею смысл кадра): {owner}\n"
+            f"Реплика владельца (только тон, не замена смысла): {owner}\n"
             if owner
             else ""
         )
-        + "Отрази идею/смысл того, что видно. Без выдуманных фактов и хештегов."
+        + "Без выдуманных фактов и хештегов."
     )
     use_model = vision_model(model)
     kwargs: dict[str, Any] = {
@@ -1104,11 +1167,14 @@ def caption_from_vision(
         ],
     }
     if _supports_custom_temperature(use_model):
-        kwargs["temperature"] = 0.55
+        kwargs["temperature"] = 0.35
     resp = client.chat.completions.create(**kwargs)
     out = _trim_short_comment(resp.choices[0].message.content or "")
-    # Thin owner quips must NOT win over a real content-aware comment.
-    return out or owner
+    if out and caption_is_senseful(out, owner_text=owner):
+        return out
+    logger.info("vision caption rejected as empty praise / quip echo: %s", (out or "")[:80])
+    # Never fall back to thin owner quip — let prepare_body try essence / footer.
+    return ""
 
 
 def essence_from_text(
@@ -1129,7 +1195,10 @@ def essence_from_text(
 
     client = OpenAI(api_key=openai_api_key)
     use_model = (model or "").strip() or "gpt-6.1-terra"
-    user_bits = []
+    user_bits = [
+        "Короткий смысловой комментарий (1–2 предложения): о чём материал по сути.",
+        "Не повторяй пустые восклицания. Без хештегов.",
+    ]
     if fname:
         user_bits.append(f"Имя файла: {fname}")
     if src:
@@ -1142,9 +1211,18 @@ def essence_from_text(
         ],
     }
     if _supports_custom_temperature(use_model):
-        kwargs["temperature"] = 0.45
+        kwargs["temperature"] = 0.35
     resp = client.chat.completions.create(**kwargs)
-    return _trim_short_comment(resp.choices[0].message.content or "") or src
+    out = _trim_short_comment(resp.choices[0].message.content or "")
+    owner_for_gate = src if len(src) < 80 else ""
+    if out and caption_is_senseful(out, owner_text=owner_for_gate):
+        return out
+    if out and len(out) >= 60 and caption_is_senseful(out, owner_text=""):
+        return out
+    # Do not echo thin empty praise; richer source text can still pass through.
+    if src and len(src) >= 80:
+        return out or src
+    return out if out and caption_is_senseful(out, owner_text="") else ""
 
 
 def download_telegram_file(
