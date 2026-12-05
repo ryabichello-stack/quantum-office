@@ -11,6 +11,8 @@
 ## [Unreleased]
 
 ### Fixed
+- Max large-video mirror: Telegram Bot API `getFile` ≳20MB → MTProto download (`TELEGRAM_API_ID`/`HASH` + proxy); long/heavy clips post to Max as `file` when native `video` never leaves `not.processed`. Backfill script `text-bot/scripts/max_backfill_channel_media.py`.
+- Channel-curate thin captions: short content-aware comment (vision/essence) for empty/short owner text on video/photo/text/file — no more keeping empty quips over meaning.
 - Max channel-curate mirror: HTML `format`, public footer `https://max.ru/channel_epoch_z` (rejects join invites), skip empty/footer-only posts, mirror photo/video/audio/documents via Max `/uploads` after Telegram publish (`file` sent separately per Max rules).
 - Telegram epoch footer now includes Max public link in the same style: `📣 Telegram | Max`.
 

@@ -389,25 +389,65 @@ def _upload_one(item: dict[str, Any]) -> dict[str, Any]:
     return {"ok": True, "attachment": {"type": kind, "payload": {"token": up["token"]}}, "kind": kind}
 
 
+def _attachment_not_ready(result: dict[str, Any]) -> bool:
+    blob = json.dumps(result, ensure_ascii=False) if isinstance(result, dict) else str(result)
+    return "attachment.not.ready" in blob or "not.processed" in blob
+
+
 def _send_with_ready_retry(
     *,
     text_html: str,
     attachments: list[dict[str, Any]] | None,
-    attempts: int = 4,
+    attempts: int = 6,
+    initial_delay: float = 1.0,
+    max_delay: float = 12.0,
 ) -> dict[str, Any]:
-    delay = 1.0
+    delay = max(0.5, initial_delay)
     last: dict[str, Any] = {"ok": False, "error": "no_attempt"}
     for _ in range(max(1, attempts)):
         last = send_message(text_html=text_html, attachments=attachments)
         if last.get("ok"):
             return last
-        detail = str(last.get("detail") or last.get("error") or "")
-        blob = json.dumps(last, ensure_ascii=False) if isinstance(last, dict) else detail
-        if "attachment.not.ready" not in blob and "not.processed" not in blob:
+        if not _attachment_not_ready(last):
             return last
         time.sleep(delay)
-        delay = min(delay * 2, 8.0)
+        delay = min(delay * 1.6, max_delay)
     return last
+
+
+def _prefer_file_for_video(item: dict[str, Any]) -> bool:
+    """Long/heavy clips often never leave Max `video.not.processed` — post as file."""
+    data = item.get("data")
+    size = len(data) if isinstance(data, (bytes, bytearray)) else int(item.get("file_size") or 0)
+    duration = int(item.get("duration") or 0)
+    # Empirically: ~33min/73MB never processed as video; short clips (~3MB) OK.
+    if size >= 40_000_000:
+        return True
+    if duration >= 600:  # 10+ minutes
+        return True
+    return False
+
+
+def _upload_video_or_file(item: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
+    """Upload as Max video, or as `file` when size/duration make video processing unreliable."""
+    notes: list[str] = []
+    if _prefer_file_for_video(item):
+        data = item.get("data")
+        size_hint = (
+            len(data)
+            if isinstance(data, (bytes, bytearray))
+            else item.get("file_size")
+        )
+        logger.info(
+            "max video → file (size=%s duration=%s)",
+            size_hint,
+            item.get("duration"),
+        )
+        as_file = dict(item)
+        as_file["kind"] = "file"
+        notes.append("video_as_file:size_or_duration")
+        return _upload_one(as_file), notes
+    return _upload_one(item), notes
 
 
 def mirror_curated_post(
@@ -435,19 +475,28 @@ def mirror_curated_post(
     for item in media or []:
         if not isinstance(item, dict):
             continue
-        up = _upload_one(item)
+        kind = _normalize_media_kind(str(item.get("kind") or ""))
+        if kind == "video":
+            up, notes = _upload_video_or_file(item)
+            media_errors.extend(notes)
+        else:
+            up = _upload_one(item)
         if not up.get("ok"):
             err = str(up.get("error") or "upload_failed")
             logger.warning("max media upload failed: %s detail=%s", err, up)
-            media_errors.append(err if err.startswith(("skip_", "image_", "video_", "audio_", "file_")) else f"upload_{_normalize_media_kind(str(item.get('kind') or 'x'))}_failed")
+            media_errors.append(
+                err
+                if err.startswith(("skip_", "image_", "video_", "audio_", "file_"))
+                else f"upload_{kind or 'x'}_failed"
+            )
             continue
         att = up["attachment"]
-        kind = up["kind"]
-        if kind in _VISUAL_KINDS:
+        up_kind = up["kind"]
+        if up_kind in _VISUAL_KINDS:
             visual.append(att)
-        elif kind in _AUDIO_KINDS:
+        elif up_kind in _AUDIO_KINDS:
             audios.append(att)
-        elif kind in _FILE_KINDS:
+        elif up_kind in _FILE_KINDS:
             files.append(att)
 
     # Cap visuals at Max's 12 attachments per message
@@ -472,7 +521,14 @@ def mirror_curated_post(
     # File-only posts: Max forbids mixing file with image/video — put caption on first file.
     if files and not primary_atts:
         first, *rest = files
-        results.append(_send_with_ready_retry(text_html=text_html, attachments=[first]))
+        results.append(
+            _send_with_ready_retry(
+                text_html=text_html,
+                attachments=[first],
+                attempts=8,
+                initial_delay=2.0,
+            )
+        )
         for att in rest:
             results.append(_send_with_ready_retry(text_html="", attachments=[att]))
         for att in audios:
@@ -488,7 +544,14 @@ def mirror_curated_post(
         for att in audios:
             results.append(_send_with_ready_retry(text_html="", attachments=[att]))
         for att in files:
-            results.append(_send_with_ready_retry(text_html="", attachments=[att]))
+            results.append(
+                _send_with_ready_retry(
+                    text_html="",
+                    attachments=[att],
+                    attempts=8,
+                    initial_delay=2.0,
+                )
+            )
 
     ok_any = any(r.get("ok") for r in results)
     result: dict[str, Any] = {

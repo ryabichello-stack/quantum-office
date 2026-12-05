@@ -20,10 +20,15 @@ from pathlib import Path
 from typing import Any, Callable
 
 import max_curate
+import tg_mtproto
 
 TgPostFn = Callable[..., dict[str, Any]]
 
 logger = logging.getLogger("ava-text-bot.channel_curate")
+
+# Telegram Bot API getFile hard limit (~20 MiB). Soft margin for downloads.
+BOT_API_GETFILE_LIMIT = 20_000_000
+BOT_API_GETFILE_SOFT = 19_500_000
 
 DATA_DIR = Path(os.getenv("DATA_DIR", "/opt/ava-text-bot/data"))
 STATE_PATH = DATA_DIR / "channel_curate.json"
@@ -54,18 +59,33 @@ REWRITE_SYSTEM = """Ты редактор канала «Заметки эпох
 ОФОРМЛЕНИЕ: только Telegram HTML <b> <i> <u> <s> <code> <a href="">.
 Верни ТОЛЬКО текст поста, без пояснений и без ```."""
 
-VISION_SYSTEM = """Ты редактор канала «Заметки эпохи». Смотришь фото/кадр видео и пишешь подпись.
+VISION_SYSTEM = """Ты редактор канала «Заметки эпохи». Смотришь фото / кадр видео / превью файла и пишешь КОРОТКИЙ комментарий.
 
 ГЛАВНОЕ:
-• Опирайся на то, что реально видно на изображении, плюс короткую фразу владельца (если есть).
-• Умный юмор / ирония уместны, без пошлости и без выдуманных новостей «из головы».
+• Пойми суть, смысл и идею того, что изображено / о чём ролик, и отрази это в 1–2 коротких предложениях.
+• Если у владельца есть короткая реплика — учти тон, но НЕ копируй пустые восклицания вроде «красавчик)» вместо смысла.
+• Умный юмор / ирония уместны, без пошлости и без выдуманных фактов.
 • Не выдумывай имена, цифры, даты, бренды и события, которых не видно и нет во фразе владельца.
 • Не добавляй #хештеги и чужие CTA.
-• Не раздувай: обычно 1–4 коротких абзаца, не пресс-релиз.
+• ЖЁСТКО коротко: максимум 1–2 предложения (обычно до ~220 символов). Не пресс-релиз и не лента.
 
 ОФОРМЛЕНИЕ: только Telegram HTML <b> <i> <u> <s> <code> <a href="">.
 Без Markdown и без <ul>/<ol>/<li>/<br>/<p>/<div>.
-Не добавляй подпись канала. Верни ТОЛЬКО текст подписи."""
+Не добавляй подпись канала. Верни ТОЛЬКО текст комментария."""
+
+TEXT_ESSENCE_SYSTEM = """Ты редактор канала «Заметки эпохи».
+
+Задача: по данному материалу (текст новости / название файла / короткая реплика владельца) дать КОРОТКИЙ комментарий — суть, смысл и идея в 1–2 предложениях.
+
+ГЛАВНОЕ:
+• Не раздувай и не пиши эссе. Обычно до ~220 символов.
+• Сохрани факты из входа; не выдумывай новое.
+• Лёгкая ирония уместна, без пошлости.
+• Не добавляй #хештеги и чужие CTA.
+• Не добавляй подпись канала.
+
+ОФОРМЛЕНИЕ: только Telegram HTML <b> <i> <u> <s> <code> <a href="">.
+Верни ТОЛЬКО текст комментария."""
 
 
 def rewrite_mode() -> str:
@@ -488,24 +508,12 @@ def status() -> dict[str, Any]:
         "owners": len(owner_ids()),
         "auto_publish": not confirm_required(),
         "max": max_curate.status(),
+        "mtproto": tg_mtproto.status(),
     }
 
 
-def _download_for_max(
-    tg_post: TgPostFn,
-    file_id: str,
-    *,
-    kind: str,
-    filename: str = "",
-) -> dict[str, Any] | None:
-    """Download Telegram media for Max mirror (Bot API getFile ≈20MB cap)."""
-    # Soft margin under Telegram getFile hard limit (~20MB)
-    max_bytes = 19_500_000
-    downloaded = download_telegram_file(tg_post, file_id, max_bytes=max_bytes)
-    if not downloaded:
-        return None
-    data, mime = downloaded
-    max_kind = {
+def _max_kind_for(kind: str) -> str:
+    return {
         "image": "image",
         "photo": "image",
         "video": "video",
@@ -515,6 +523,19 @@ def _download_for_max(
         "document": "file",
         "file": "file",
     }.get(kind, "file")
+
+
+def _pack_max_media(
+    data: bytes,
+    mime: str,
+    *,
+    kind: str,
+    filename: str = "",
+    source: str = "bot_api",
+    file_size: int | None = None,
+    duration: int | None = None,
+) -> dict[str, Any]:
+    max_kind = _max_kind_for(kind)
     ctype = mime or ""
     if max_kind == "video" and not ctype.startswith("video/"):
         ctype = "video/mp4"
@@ -524,17 +545,126 @@ def _download_for_max(
         ctype = "audio/mpeg"
     elif max_kind == "file" and not ctype:
         ctype = "application/octet-stream"
-    return {
+    item: dict[str, Any] = {
         "kind": max_kind,
         "data": data,
         "content_type": ctype,
         "filename": (filename or "").strip()[:180],
+        "source": source,
     }
+    if file_size is not None:
+        item["file_size"] = int(file_size)
+    if duration is not None:
+        item["duration"] = int(duration)
+    return item
+
+
+def _mtproto_download_for_max(
+    *,
+    kind: str,
+    channel_message_id: int | None,
+    filename: str = "",
+    file_size: int | None = None,
+    duration: int | None = None,
+) -> dict[str, Any] | None:
+    """Fallback when Bot API getFile cannot serve the file (≳20MB)."""
+    if not channel_message_id:
+        logger.warning(
+            "max media skip: Bot API getFile limit and no channel_message_id for MTProto"
+        )
+        return None
+    if not tg_mtproto.enabled():
+        logger.warning(
+            "max media skip: file exceeds Bot API ~20MB and MTProto is disabled "
+            "(set TELEGRAM_API_ID/HASH); size=%s",
+            file_size,
+        )
+        return None
+    channel = target_channel() or ""
+    downloaded = tg_mtproto.download_channel_media(
+        chat_id=channel,
+        message_id=int(channel_message_id),
+        max_bytes=240_000_000 if _max_kind_for(kind) == "video" else 500_000_000,
+    )
+    if not downloaded:
+        return None
+    data, mime, mt_name = downloaded
+    logger.info(
+        "mtproto downloaded channel=%s msg=%s bytes=%s for Max",
+        channel,
+        channel_message_id,
+        len(data),
+    )
+    return _pack_max_media(
+        data,
+        mime,
+        kind=kind,
+        filename=filename or mt_name,
+        source="mtproto",
+        file_size=file_size or len(data),
+        duration=duration,
+    )
+
+
+def _download_for_max(
+    tg_post: TgPostFn,
+    file_id: str,
+    *,
+    kind: str,
+    filename: str = "",
+    file_size: int | None = None,
+    duration: int | None = None,
+    channel_message_id: int | None = None,
+) -> dict[str, Any] | None:
+    """Download Telegram media for Max mirror.
+
+    Bot API getFile ≈20MB. Larger files use MTProto when configured.
+    """
+    size = int(file_size or 0)
+    if size and size >= BOT_API_GETFILE_LIMIT:
+        logger.info(
+            "telegram getFile skip (size=%s ≥ %s) — trying MTProto",
+            size,
+            BOT_API_GETFILE_LIMIT,
+        )
+        return _mtproto_download_for_max(
+            kind=kind,
+            channel_message_id=channel_message_id,
+            filename=filename,
+            file_size=size,
+            duration=duration,
+        )
+
+    downloaded = download_telegram_file(
+        tg_post, file_id, max_bytes=BOT_API_GETFILE_SOFT
+    )
+    if downloaded:
+        data, mime = downloaded
+        return _pack_max_media(
+            data,
+            mime,
+            kind=kind,
+            filename=filename,
+            source="bot_api",
+            file_size=size or len(data),
+            duration=duration,
+        )
+
+    # getFile 400 "file is too big" or empty path — MTProto fallback
+    return _mtproto_download_for_max(
+        kind=kind,
+        channel_message_id=channel_message_id,
+        filename=filename,
+        file_size=size or None,
+        duration=duration,
+    )
 
 
 def collect_max_media_from_post(
     tg_post: TgPostFn,
     post: dict[str, Any],
+    *,
+    channel_message_id: int | None = None,
 ) -> list[dict[str, Any]]:
     """Best-effort bytes for Max: photo, video, animation, audio, document."""
     out: list[dict[str, Any]] = []
@@ -545,31 +675,68 @@ def collect_max_media_from_post(
     audio = str(post.get("audio_file_id") or "").strip()
     voice = str(post.get("voice_file_id") or "").strip()
     doc_name = str(post.get("document_file_name") or "").strip()
+    video_name = str(post.get("video_file_name") or "").strip()
+    video_size = post.get("video_file_size")
+    doc_size = post.get("document_file_size")
+    video_duration = post.get("video_duration")
+    channel_mid = channel_message_id or post.get("channel_message_id")
 
     if photo:
-        item = _download_for_max(tg_post, photo, kind="image")
+        item = _download_for_max(
+            tg_post,
+            photo,
+            kind="image",
+            file_size=post.get("photo_file_size"),
+            channel_message_id=channel_mid,
+        )
         if item:
             out.append(item)
     if video:
-        item = _download_for_max(tg_post, video, kind="video")
+        item = _download_for_max(
+            tg_post,
+            video,
+            kind="video",
+            filename=video_name,
+            file_size=int(video_size) if video_size else None,
+            duration=int(video_duration) if video_duration else None,
+            channel_message_id=channel_mid,
+        )
         if item:
             out.append(item)
     elif animation:
-        item = _download_for_max(tg_post, animation, kind="animation")
+        item = _download_for_max(
+            tg_post,
+            animation,
+            kind="animation",
+            channel_message_id=channel_mid,
+        )
         if item:
             out.append(item)
     if document:
         item = _download_for_max(
-            tg_post, document, kind="document", filename=doc_name
+            tg_post,
+            document,
+            kind="document",
+            filename=doc_name,
+            file_size=int(doc_size) if doc_size else None,
+            channel_message_id=channel_mid,
         )
         if item:
             out.append(item)
     if audio:
-        item = _download_for_max(tg_post, audio, kind="audio")
+        item = _download_for_max(
+            tg_post,
+            audio,
+            kind="audio",
+            file_size=post.get("audio_file_size"),
+            channel_message_id=channel_mid,
+        )
         if item:
             out.append(item)
     if voice:
-        item = _download_for_max(tg_post, voice, kind="voice")
+        item = _download_for_max(
+            tg_post, voice, kind="voice", channel_message_id=channel_mid
+        )
         if item:
             out.append(item)
     return out
@@ -580,10 +747,11 @@ def collect_max_media_from_album(
     media_items: list[dict[str, Any]],
     *,
     limit: int = 10,
+    channel_message_ids: list[int] | None = None,
 ) -> list[dict[str, Any]]:
     """Download up to `limit` album items for Max attachments (≤12 Max cap)."""
     out: list[dict[str, Any]] = []
-    for item in media_items or []:
+    for idx, item in enumerate(media_items or []):
         if len(out) >= limit:
             break
         typ = str(item.get("type") or "").strip().lower()
@@ -598,7 +766,16 @@ def collect_max_media_from_album(
             kind = "document"
         else:
             continue
-        downloaded = _download_for_max(tg_post, file_id, kind=kind)
+        channel_mid = None
+        if channel_message_ids and idx < len(channel_message_ids):
+            channel_mid = channel_message_ids[idx]
+        downloaded = _download_for_max(
+            tg_post,
+            file_id,
+            kind=kind,
+            file_size=item.get("file_size"),
+            channel_message_id=channel_mid,
+        )
         if downloaded:
             out.append(downloaded)
     return out
@@ -621,7 +798,10 @@ def _max_owner_note(result: dict[str, Any]) -> str:
         return ""
     if result.get("ok"):
         note = " · Max ✓"
-        if result.get("media_errors"):
+        errors = result.get("media_errors") or []
+        if any(str(e).startswith("video_as_file") for e in errors):
+            note += " (video as file)"
+        elif errors:
             note += " (media partial)"
         return note
     return " · Max ✗"
@@ -657,11 +837,17 @@ def extract_post(message: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(entities, list):
         entities = []
     photo_file_id = None
+    photo_file_size = None
     video_file_id = None
+    video_file_size = None
+    video_file_name = None
+    video_duration = None
     animation_file_id = None
     document_file_id = None
     document_file_name = None
+    document_file_size = None
     audio_file_id = None
+    audio_file_size = None
     voice_file_id = None
     media_kind = None
     media_group_id = str(message.get("media_group_id") or "").strip() or None
@@ -685,13 +871,17 @@ def extract_post(message: dict[str, Any]) -> dict[str, Any]:
         if not media_kind:
             if mime.startswith("video/"):
                 video_file_id = document.get("file_id")
+                video_file_size = document.get("file_size")
+                video_file_name = str(document.get("file_name") or "").strip() or None
                 media_kind = "video"
             elif mime.startswith("image/"):
                 photo_file_id = document.get("file_id")
+                photo_file_size = document.get("file_size")
                 media_kind = "photo"
             else:
                 document_file_id = document.get("file_id")
                 document_file_name = str(document.get("file_name") or "").strip() or None
+                document_file_size = document.get("file_size")
                 media_kind = "document"
         elif media_kind in {"photo", "video", "animation"} and not mime.startswith(
             ("image/", "video/")
@@ -699,10 +889,12 @@ def extract_post(message: dict[str, Any]) -> dict[str, Any]:
             # Rare: document alongside other media — still capture for Max
             document_file_id = document.get("file_id")
             document_file_name = str(document.get("file_name") or "").strip() or None
+            document_file_size = document.get("file_size")
 
     audio = message.get("audio") or {}
     if isinstance(audio, dict) and audio.get("file_id"):
         audio_file_id = audio.get("file_id")
+        audio_file_size = audio.get("file_size")
         media_kind = media_kind or "audio"
 
     voice = message.get("voice") or {}
@@ -716,12 +908,23 @@ def extract_post(message: dict[str, Any]) -> dict[str, Any]:
         last = photos[-1] if isinstance(photos[-1], dict) else None
         if last and last.get("file_id"):
             photo_file_id = last.get("file_id")
+            photo_file_size = last.get("file_size")
             media_kind = media_kind or "photo"
+    elif photo_file_id and photo_file_size is None and isinstance(photos, list) and photos:
+        last = photos[-1] if isinstance(photos[-1], dict) else None
+        if last:
+            photo_file_size = last.get("file_size")
 
     video = message.get("video") or {}
-    if not video_file_id and isinstance(video, dict) and video.get("file_id"):
-        video_file_id = video.get("file_id")
-        media_kind = media_kind or "video"
+    if isinstance(video, dict) and video.get("file_id"):
+        if not video_file_id:
+            video_file_id = video.get("file_id")
+            media_kind = media_kind or "video"
+        video_file_size = video.get("file_size") or video_file_size
+        video_duration = video.get("duration") or video_duration
+        video_file_name = (
+            str(video.get("file_name") or "").strip() or video_file_name
+        )
 
     forward_from = None
     if message.get("forward_from_chat"):
@@ -749,11 +952,17 @@ def extract_post(message: dict[str, Any]) -> dict[str, Any]:
         "text": text,
         "text_html": text_html,
         "photo_file_id": photo_file_id,
+        "photo_file_size": photo_file_size,
         "video_file_id": video_file_id,
+        "video_file_size": video_file_size,
+        "video_file_name": video_file_name,
+        "video_duration": video_duration,
         "animation_file_id": animation_file_id,
         "document_file_id": document_file_id,
         "document_file_name": document_file_name,
+        "document_file_size": document_file_size,
         "audio_file_id": audio_file_id,
+        "audio_file_size": audio_file_size,
         "voice_file_id": voice_file_id,
         "media_kind": media_kind,
         "media_group_id": media_group_id,
@@ -831,6 +1040,23 @@ def rewrite_text(source: str, *, openai_api_key: str, model: str) -> str:
     return _clean_model_text(resp.choices[0].message.content or "", fallback=src)
 
 
+def _trim_short_comment(text: str, *, limit: int = 280) -> str:
+    """Keep short essence comments compact (1–2 sentences)."""
+    s = _clean_model_text(text or "")
+    if len(s) <= limit:
+        return s
+    cut = s[: limit + 1]
+    # Prefer sentence boundary
+    for sep in (". ", "! ", "? ", ".\n", "!\n", "?\n"):
+        idx = cut.rfind(sep)
+        if idx >= 40:
+            return cut[: idx + 1].strip()
+    sp = cut.rfind(" ")
+    if sp >= 40:
+        return cut[:sp].rstrip(" ,;:") + "…"
+    return cut[:limit].rstrip() + "…"
+
+
 def caption_from_vision(
     *,
     image_bytes: bytes,
@@ -839,7 +1065,7 @@ def caption_from_vision(
     openai_api_key: str,
     model: str,
 ) -> str:
-    """Write a humorous-but-faithful caption from the image (+ optional owner phrase)."""
+    """Short content-aware comment from image/video frame (+ optional owner phrase)."""
     if not image_bytes or not (openai_api_key or "").strip():
         return (owner_text or "").strip()
     import base64
@@ -850,9 +1076,13 @@ def caption_from_vision(
     media_type = (mime or "image/jpeg").split(";")[0].strip() or "image/jpeg"
     owner = (owner_text or "").strip()
     prompt = (
-        "Напиши подпись к этому кадру для Telegram-канала «Заметки эпохи».\n"
-        + (f"Фраза владельца (обязательно учти, не игнорируй): {owner}\n" if owner else "")
-        + "Только то, что видно + фраза владельца. Без выдуманных фактов и хештегов."
+        "Дай короткий комментарий (1–2 предложения) по сути кадра для «Заметки эпохи».\n"
+        + (
+            f"Реплика владельца (тон можно учесть, но не заменяй ею смысл кадра): {owner}\n"
+            if owner
+            else ""
+        )
+        + "Отрази идею/смысл того, что видно. Без выдуманных фактов и хештегов."
     )
     use_model = vision_model(model)
     kwargs: dict[str, Any] = {
@@ -874,13 +1104,45 @@ def caption_from_vision(
     if _supports_custom_temperature(use_model):
         kwargs["temperature"] = 0.55
     resp = client.chat.completions.create(**kwargs)
-    out = _clean_model_text(resp.choices[0].message.content or "")
-    if owner and out and not rewrite_is_faithful(owner, out):
-        # Owner gave a short phrase — keep it if model padded too hard
-        if len(owner) < 80 and len(out) > max(220, int(len(owner) * 3.5)):
-            logger.info("vision caption too long vs owner phrase — keeping owner text")
-            return owner
+    out = _trim_short_comment(resp.choices[0].message.content or "")
+    # Thin owner quips must NOT win over a real content-aware comment.
     return out or owner
+
+
+def essence_from_text(
+    *,
+    source: str,
+    openai_api_key: str,
+    model: str,
+    file_name: str = "",
+) -> str:
+    """Short essence comment when there is no vision frame (text / file name)."""
+    src = (source or "").strip()
+    fname = (file_name or "").strip()
+    if not (openai_api_key or "").strip():
+        return src
+    if not src and not fname:
+        return ""
+    from openai import OpenAI
+
+    client = OpenAI(api_key=openai_api_key)
+    use_model = (model or "").strip() or "gpt-6.1-terra"
+    user_bits = []
+    if fname:
+        user_bits.append(f"Имя файла: {fname}")
+    if src:
+        user_bits.append(f"Текст/реплика:\n{src}")
+    kwargs: dict[str, Any] = {
+        "model": use_model,
+        "messages": [
+            {"role": "system", "content": TEXT_ESSENCE_SYSTEM},
+            {"role": "user", "content": "\n".join(user_bits)},
+        ],
+    }
+    if _supports_custom_temperature(use_model):
+        kwargs["temperature"] = 0.45
+    resp = client.chat.completions.create(**kwargs)
+    return _trim_short_comment(resp.choices[0].message.content or "") or src
 
 
 def download_telegram_file(
@@ -889,12 +1151,23 @@ def download_telegram_file(
     *,
     max_bytes: int = 4_500_000,
 ) -> tuple[bytes, str] | None:
-    """Download a Telegram file (vision / Max mirror). Returns (bytes, mime) or None."""
+    """Download a Telegram file (vision / Max mirror). Returns (bytes, mime) or None.
+
+    Bot API getFile returns HTTP 400 ``file is too big`` above ~20MB — callers that
+    need larger media should use ``tg_mtproto.download_channel_media``.
+    """
     file_id = (file_id or "").strip()
     if not file_id:
         return None
     try:
         meta = tg_post("getFile", {"file_id": file_id}, token=bot_token(), timeout=30.0)
+        if isinstance(meta, dict) and meta.get("ok") is False:
+            desc = str(meta.get("description") or meta.get("body") or meta)
+            if "too big" in desc.lower():
+                logger.warning("telegram getFile refused: file is too big")
+            else:
+                logger.warning("telegram getFile failed: %s", desc[:200])
+            return None
         result = meta.get("result") if isinstance(meta, dict) else None
         path = str((result or {}).get("file_path") or "").strip()
         if not path:
@@ -925,8 +1198,20 @@ def download_telegram_file(
             else:
                 ctype = "image/jpeg"
         return data, ctype
-    except Exception:
-        logger.exception("telegram file download failed")
+    except Exception as exc:
+        # urllib HTTPError 400 body often contains "file is too big"
+        body = ""
+        try:
+            import urllib.error
+
+            if isinstance(exc, urllib.error.HTTPError):
+                body = exc.read().decode("utf-8", "replace")
+        except Exception:
+            body = ""
+        if "too big" in body.lower() or "too big" in str(exc).lower():
+            logger.warning("telegram getFile refused: file is too big")
+        else:
+            logger.exception("telegram file download failed")
         return None
 
 def vision_file_id_from_message(message: dict[str, Any]) -> str | None:
@@ -978,23 +1263,29 @@ def prepare_body(
     has_media: bool,
     media_bytes: bytes | None = None,
     media_mime: str | None = None,
+    file_name: str = "",
 ) -> str:
-    """Smart format existing text; vision caption when media has little/no text.
+    """Smart format existing text; short content-aware comment when text is thin.
 
     TELEGRAM_CURATE_REWRITE_MODE:
-      smart — default; format with LLM; vision if media + empty/short text
+      smart — default; format with LLM; vision/essence if empty/short text
       off / light — original text only (+ strip foreign CTA)
+
+    Applies to video / photo / text / file: thin owner text (<80 chars) should become
+    a short comment reflecting the content's meaning — not a long essay and not an
+    empty quip that ignores the media.
     """
     src = (source or "").strip()
     mode = rewrite_mode()
     original = _passthrough_body(src, source_html) if src else ""
+    thin = not src or len(src) < 80
+    fname = (file_name or "").strip()
 
     if mode in {"off", "light"} or not (openai_api_key or "").strip():
         return original
 
-    # Media without (or with very short) text → look at the image
-    use_vision = bool(has_media and media_bytes and (not src or len(src) < 80))
-    if use_vision:
+    # Thin text + media frame → short vision comment (preferred)
+    if has_media and media_bytes and thin:
         try:
             caption = caption_from_vision(
                 image_bytes=media_bytes or b"",
@@ -1007,11 +1298,28 @@ def prepare_body(
             if caption:
                 return caption
         except Exception:
-            logger.exception("vision caption failed — falling back")
+            logger.exception("vision caption failed — falling back to text essence")
+
+    # Thin text without frame (or vision failed): essence from text / file name
+    if thin and (src or fname):
+        try:
+            essence = essence_from_text(
+                source=src,
+                openai_api_key=openai_api_key,
+                model=model,
+                file_name=fname,
+            )
+            essence = sanitize_telegram_html(essence)
+            if essence:
+                return essence
+        except Exception:
+            logger.exception("text essence failed — falling back")
+        if has_media and not src:
+            return ""
         return original
 
     if not src:
-        # No text and no usable vision frame — publish media with footer only
+        # Media-only, no frame/name to analyse — footer-only
         return ""
 
     rewritten = rewrite_text(src, openai_api_key=openai_api_key, model=model)
@@ -1170,6 +1478,7 @@ def _flush_album(*, media_group_id: str) -> None:
             has_media=True,
             media_bytes=media_bytes,
             media_mime=media_mime,
+            file_name="",
         )
     except Exception as exc:
         logger.exception("album rewrite failed")
@@ -1192,7 +1501,12 @@ def _flush_album(*, media_group_id: str) -> None:
         )
         mid = pub.get("message_id")
         n = pub.get("count") or len(media_items)
-        max_media = collect_max_media_from_album(tg_post, media_items)
+        album_mids = pub.get("message_ids") or ([mid] if mid else [])
+        max_media = collect_max_media_from_album(
+            tg_post,
+            media_items,
+            channel_message_ids=[int(x) for x in album_mids if x],
+        )
         max_note = _max_owner_note(_mirror_max_after_telegram(final, media=max_media))
         tg_post(
             "sendMessage",
@@ -1322,8 +1636,14 @@ def _publish_album(
     if full and len(full) > caption_limit:
         _send_message_html_or_plain(tg_post, channel=channel, text=full)
 
+    mids = [
+        int(r.get("message_id"))
+        for r in results
+        if isinstance(r, dict) and r.get("message_id")
+    ]
     return {
         "message_id": mid,
+        "message_ids": mids,
         "kind": f"album:{len(media_items)}",
         "count": len(media_items),
         "result": first,
@@ -1527,6 +1847,9 @@ def handle_owner_message(
             has_media=has_media,
             media_bytes=media_bytes,
             media_mime=media_mime,
+            file_name=str(
+                post.get("video_file_name") or post.get("document_file_name") or ""
+            ),
         )
     except Exception as exc:
         logger.exception("rewrite failed")
@@ -1549,7 +1872,9 @@ def handle_owner_message(
         )
         mid = pub.get("message_id")
         kind = pub.get("kind") or "text"
-        max_media = collect_max_media_from_post(tg_post, post)
+        max_media = collect_max_media_from_post(
+            tg_post, post, channel_message_id=int(mid) if mid else None
+        )
         max_note = _max_owner_note(_mirror_max_after_telegram(final, media=max_media))
         tg_post(
             "sendMessage",
