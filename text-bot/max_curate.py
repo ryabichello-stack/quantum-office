@@ -321,13 +321,182 @@ def send_message(
     )
     if result.get("ok"):
         data = result.get("result") if isinstance(result.get("result"), dict) else {}
-        return {"ok": True, "message": data.get("message") if isinstance(data, dict) else data, "raw": data}
+        message = data.get("message") if isinstance(data, dict) else data
+        out: dict[str, Any] = {"ok": True, "message": message, "raw": data}
+        mid = extract_message_mid(out)
+        if mid:
+            out["mid"] = mid
+        return out
     return result
 
 
 def send_text(text: str, *, timeout: float = 20.0) -> dict[str, Any]:
     """Compose curated HTML + public footer, then post."""
     return send_message(text_html=compose_max_html(text), timeout=timeout)
+
+
+def extract_message_mid(result: dict[str, Any] | None) -> str | None:
+    """Best-effort Max message id (`mid.…`) from send/edit/list payloads."""
+    if not isinstance(result, dict):
+        return None
+    direct = result.get("mid")
+    if isinstance(direct, str) and direct.strip():
+        return direct.strip()
+
+    def _from_obj(obj: Any) -> str | None:
+        if not isinstance(obj, dict):
+            return None
+        for key in ("mid", "message_id", "id"):
+            val = obj.get(key)
+            if isinstance(val, str) and val.strip():
+                return val.strip()
+        body = obj.get("body")
+        if isinstance(body, dict):
+            mid = body.get("mid") or body.get("message_id")
+            if isinstance(mid, str) and mid.strip():
+                return mid.strip()
+        return None
+
+    for key in ("message", "raw", "result"):
+        mid = _from_obj(result.get(key))
+        if mid:
+            return mid
+    return _from_obj(result)
+
+
+def build_edit_payload(
+    *,
+    text_html: str | None = None,
+    attachments: list[dict[str, Any]] | None = None,
+    replace_attachments: bool = False,
+) -> dict[str, Any]:
+    """Build PUT /messages body with Max attachment semantics.
+
+    Max docs (PUT /messages):
+      - attachments omitted or null → keep existing media
+      - attachments=[] → DELETE all attachments
+
+    Caption-only edits MUST omit the attachments key. Passing an empty list
+    with replace_attachments=False is rejected so we never drop video/file by accident.
+    """
+    payload: dict[str, Any] = {"notify": True}
+    if text_html is not None:
+        text = (text_html or "").strip()
+        payload["text"] = text[:_TEXT_LIMIT] if text else ""
+        if text:
+            payload["format"] = "html"
+
+    if replace_attachments:
+        if attachments is None:
+            raise ValueError("replace_attachments requires an attachments list")
+        payload["attachments"] = list(attachments)
+    else:
+        if attachments is not None:
+            # Empty list is the media-drop footgun Denis hit via Max UI / naive PUT.
+            if len(attachments) == 0:
+                raise ValueError(
+                    "refusing attachments=[] on caption edit — Max deletes all media; "
+                    "omit attachments (keep) or pass replace_attachments=True with media"
+                )
+            raise ValueError(
+                "attachments provided without replace_attachments=True; "
+                "use edit_caption() for text-only or set replace_attachments=True"
+            )
+        # Critical: do not include "attachments" at all (null/omit = keep media).
+    return payload
+
+
+def edit_message(
+    message_id: str,
+    *,
+    text_html: str | None = None,
+    attachments: list[dict[str, Any]] | None = None,
+    replace_attachments: bool = False,
+    timeout: float = 40.0,
+) -> dict[str, Any]:
+    """PUT /messages — edit a bot post. Caption-only never sends attachments."""
+    mid = (message_id or "").strip()
+    if not mid:
+        return {"ok": False, "error": "missing_message_id"}
+    if not bot_token():
+        return {"ok": False, "error": "missing_token"}
+    try:
+        payload = build_edit_payload(
+            text_html=text_html,
+            attachments=attachments,
+            replace_attachments=replace_attachments,
+        )
+    except ValueError as exc:
+        return {"ok": False, "error": str(exc)}
+
+    if "text" not in payload and "attachments" not in payload:
+        return {"ok": False, "error": "empty_edit"}
+
+    result = _api_json(
+        "messages",
+        http="PUT",
+        params={"message_id": mid},
+        body=payload,
+        timeout=timeout,
+    )
+    if result.get("ok"):
+        data = result.get("result") if isinstance(result.get("result"), dict) else {}
+        # Max often returns {"success": true} without the message body
+        success = True
+        if isinstance(data, dict) and "success" in data:
+            success = bool(data.get("success"))
+        if not success:
+            return {"ok": False, "status": 200, "detail": data, "mid": mid}
+        out: dict[str, Any] = {"ok": True, "mid": mid, "raw": data, "kept_attachments": "attachments" not in payload}
+        return out
+    return result
+
+
+def edit_caption(
+    message_id: str,
+    telegram_html_or_text: str,
+    *,
+    timeout: float = 40.0,
+) -> dict[str, Any]:
+    """Update caption/text only — never touches Max attachments (video/file stay).
+
+    Prefer this over raw PUT. Sending attachments=[] deletes all media.
+    """
+    if not enabled():
+        return {"ok": False, "skipped": True, "reason": "max_disabled"}
+    text_html = compose_max_html(telegram_html_or_text)
+    if not text_html:
+        return {"ok": False, "error": "empty_caption"}
+    return edit_message(message_id, text_html=text_html, timeout=timeout)
+
+
+def edit_message_with_ready_retry(
+    message_id: str,
+    *,
+    text_html: str | None = None,
+    attachments: list[dict[str, Any]] | None = None,
+    replace_attachments: bool = False,
+    attempts: int = 8,
+    initial_delay: float = 2.0,
+    max_delay: float = 20.0,
+) -> dict[str, Any]:
+    """PUT with retry when Max returns attachment.not.ready / not.processed."""
+    delay = max(0.5, initial_delay)
+    last: dict[str, Any] = {"ok": False, "error": "no_attempt"}
+    for _ in range(max(1, attempts)):
+        last = edit_message(
+            message_id,
+            text_html=text_html,
+            attachments=attachments,
+            replace_attachments=replace_attachments,
+        )
+        if last.get("ok"):
+            return last
+        if not _attachment_not_ready(last):
+            return last
+        time.sleep(delay)
+        delay = min(delay * 1.6, max_delay)
+    return last
 
 
 def _guess_filename(kind: str, content_type: str, file_path_hint: str = "") -> str:
@@ -554,22 +723,27 @@ def mirror_curated_post(
             )
 
     ok_any = any(r.get("ok") for r in results)
+    mids = [mid for mid in (extract_message_mid(r) for r in results if r.get("ok")) if mid]
     result: dict[str, Any] = {
         "ok": ok_any,
         "messages": len([r for r in results if r.get("ok")]),
         "parts": results,
+        "mids": mids,
     }
+    if mids:
+        result["mid"] = mids[0]
     if not ok_any and results:
         result["detail"] = results[0]
     if media_errors:
         result["media_errors"] = media_errors
     if ok_any:
         logger.info(
-            "max curate posted chat_id=%s parts=%s visual=%s files=%s",
+            "max curate posted chat_id=%s parts=%s visual=%s files=%s mids=%s",
             chat_id(),
             result["messages"],
             len(visual),
             len(files),
+            mids,
         )
     else:
         logger.warning("max curate post failed: %s media_errors=%s", result, media_errors)

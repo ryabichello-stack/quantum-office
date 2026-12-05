@@ -73,6 +73,14 @@ def whisper_model() -> str:
     return (os.getenv("TELEGRAM_CURATE_WHISPER_MODEL") or "whisper-1").strip() or "whisper-1"
 
 
+def whisper_language() -> str | None:
+    """Optional Whisper language hint. Empty / `auto` → let Whisper detect."""
+    raw = (os.getenv("TELEGRAM_CURATE_WHISPER_LANG") or "").strip().lower()
+    if not raw or raw in {"auto", "detect", "-"}:
+        return None
+    return raw[:16]
+
+
 def tools_available() -> bool:
     return bool(shutil.which(ffmpeg_bin()) and shutil.which(ffprobe_bin()))
 
@@ -85,6 +93,7 @@ def status() -> dict[str, Any]:
         "frames": frame_count(),
         "max_video_mb": round(max_video_bytes() / 1_000_000, 1),
         "whisper_model": whisper_model(),
+        "whisper_lang": whisper_language() or "auto",
     }
 
 
@@ -121,16 +130,24 @@ def probe_duration_seconds(video_path: Path) -> float | None:
 
 
 def _frame_timestamps(duration: float | None, n: int) -> list[float]:
-    """Spread frames across the clip; for long clips stay in the first window."""
+    """Spread frames across the full clip (start / mid / end) so payoff scenes count.
+
+    Long clips still get cheap seeks (`-ss` before `-i`); we deliberately do NOT
+    confine sampling to the first ~3 minutes — that produced thumb-like captions
+    that ignored what the video was actually about.
+    """
     n = max(1, n)
     if not duration or duration <= 1.5:
         return [0.3]
-    # Cap analysis window so a 33min clip does not burn tokens on the whole timeline.
-    window = min(duration, max(max_audio_seconds() * 2.5, 90.0), 180.0)
     if n == 1:
-        return [min(1.0, window * 0.15)]
+        return [max(0.2, min(duration - 0.3, duration * 0.2))]
+    # Classic thirds: early / middle / late (or evenly for other n).
+    if n == 3:
+        fracs = (0.08, 0.50, 0.88)
+    else:
+        fracs = tuple((i + 1) / (n + 1) for i in range(n))
     # Avoid exact 0 / EOF (black frames / encoder flush).
-    return [max(0.2, window * (i + 1) / (n + 1)) for i in range(n)]
+    return [max(0.2, min(duration - 0.4, duration * f)) for f in fracs]
 
 
 def extract_jpeg_frames(
@@ -238,7 +255,11 @@ def transcribe_audio(
     openai_api_key: str,
     filename: str = "slice.mp3",
 ) -> str:
-    """Whisper short transcript (ru). Empty on silence / failure."""
+    """Whisper short transcript. Empty on silence / failure.
+
+    Language: `TELEGRAM_CURATE_WHISPER_LANG` or auto-detect (not hard-coded `ru`)
+    so English/other speech on the clip is not mangled.
+    """
     if not audio_bytes or not (openai_api_key or "").strip():
         return ""
     try:
@@ -253,12 +274,15 @@ def transcribe_audio(
             fh.write(audio_bytes)
             fh.flush()
         try:
+            lang = whisper_language()
             with tmp_path.open("rb") as audio_fh:
-                resp = client.audio.transcriptions.create(
-                    model=whisper_model(),
-                    file=audio_fh,
-                    language="ru",
-                )
+                create_kwargs: dict[str, Any] = {
+                    "model": whisper_model(),
+                    "file": audio_fh,
+                }
+                if lang:
+                    create_kwargs["language"] = lang
+                resp = client.audio.transcriptions.create(**create_kwargs)
         finally:
             try:
                 tmp_path.unlink(missing_ok=True)
@@ -267,9 +291,9 @@ def transcribe_audio(
         text = str(getattr(resp, "text", None) or "").strip()
         if not text or _looks_like_silence_hallucination(text):
             return ""
-        # Keep prompt cheap — caption only needs gist of the opening.
-        if len(text) > 1800:
-            text = text[:1800].rsplit(" ", 1)[0] + "…"
+        # Keep prompt cheap but leave room for a real gist (not just a teaser).
+        if len(text) > 2800:
+            text = text[:2800].rsplit(" ", 1)[0] + "…"
         return text
     except Exception:
         logger.exception("whisper transcription failed")
@@ -301,16 +325,47 @@ def gather_evidence(
     return {"frames": frames, "transcript": transcript, "duration": dur}
 
 
-AV_CAPTION_SYSTEM = """Ты редактор канала «Заметки эпохи». Тебе дают несколько кадров ролика и (если есть) короткий транскрипт звука.
+AV_CAPTION_SYSTEM = """Ты редактор канала «Заметки эпохи». Тебе дают несколько кадров ролика (начало/середина/конец) и (если есть) транскрипт звука.
 
 ГЛАВНОЕ:
-• Опирайся на кадры И на речь/звук (если транскрипт не пустой) — не только на превью.
-• Короткий комментарий: 1–2 предложения, обычно до ~220 символов.
+• Смысл ролика = кадры + речь/звук. Превью-кадр сам по себе НЕ источник смысла.
+• Если есть транскрипт — сначала сформулируй, о чём говорят / что происходит по звуку, затем сверь с кадрами.
+• Короткий комментарий: 1–2 предложения, обычно до ~220 символов, чтобы читатель понял СУТЬ клипа.
 • Не выдумывай имена, цифры, даты, бренды и события, которых нет в кадрах / транскрипте / реплике владельца.
-• Реплика владельца — тон, не замена смысла ролика.
+• Реплика владельца — только тон/акцент. Если она пустая, шуточная или не про ролик («красавчик», «ого», emoji) — ИГНОРИРУЙ её как источник смысла.
+• Запрещено возвращать бессмысленную реплику владельца вместо содержания ролика.
 • Без #хештегов и чужих CTA. Без Markdown и без <ul>/<ol>/<li>/<br>/<p>/<div>.
 • Только Telegram HTML при необходимости: <b> <i> <u> <s> <code> <a href="">.
 Не добавляй подпись канала. Верни ТОЛЬКО текст комментария."""
+
+
+def _owner_is_thin_quip(owner: str) -> bool:
+    """True when owner text is fluff and must not replace A/V meaning."""
+    s = (owner or "").strip()
+    if not s:
+        return True
+    if len(s) < 80:
+        # short + little alphanumeric content → likely quip
+        letters = sum(ch.isalnum() for ch in s)
+        if letters < 12:
+            return True
+        # common empty reactions
+        low = s.lower()
+        if any(
+            q in low
+            for q in (
+                "красавчик",
+                "ого",
+                "lol",
+                "лол",
+                "хаха",
+                "🔥",
+                "😂",
+                "👍",
+            )
+        ):
+            return True
+    return False
 
 
 def caption_from_av(
@@ -325,10 +380,11 @@ def caption_from_av(
     supports_temperature_fn=None,
 ) -> str:
     """One Hermes-stack multimodal call over sampled frames + transcript."""
+    owner = (owner_text or "").strip()
     if not (openai_api_key or "").strip():
-        return (owner_text or "").strip()
+        return owner
     if not frames and not (transcript or "").strip():
-        return (owner_text or "").strip()
+        return owner
 
     from openai import OpenAI
 
@@ -341,20 +397,29 @@ def caption_from_av(
         supports_temperature_fn = supports_temperature_fn or cc._supports_custom_temperature
 
     client = OpenAI(api_key=openai_api_key)
-    owner = (owner_text or "").strip()
     use_model = vision_model_fn(model)
     bits = [
-        "Дай короткий комментарий (1–2 предложения) по сути ролика для «Заметки эпохи».",
+        "Дай короткий комментарий (1–2 предложения) по СУТИ ролика для «Заметки эпохи».",
+        "Приоритет: 1) транскрипт звука, 2) кадры по таймлайну, 3) реплика владельца только как тон.",
     ]
-    if owner:
+    if owner and not _owner_is_thin_quip(owner):
         bits.append(
-            f"Реплика владельца (тон можно учесть, но не заменяй ею смысл ролика): {owner}"
+            f"Реплика владельца (тон/акцент, не замена смысла ролика): {owner}"
+        )
+    elif owner:
+        bits.append(
+            "Реплика владельца бессодержательная — не цитируй и не опирайся на неё."
         )
     if (transcript or "").strip():
-        bits.append(f"Транскрипт звука (начало ролика):\n{(transcript or '').strip()}")
+        bits.append(
+            "Транскрипт звука (фрагмент ролика — главный источник смысла):\n"
+            f"{(transcript or '').strip()}"
+        )
     else:
-        bits.append("Транскрипт звука недоступен — опирайся на кадры.")
-    bits.append("Отрази идею/смысл. Без выдуманных фактов и хештегов.")
+        bits.append("Транскрипт звука недоступен — опиши суть по кадрам (не по одному превью).")
+    bits.append(
+        "Отрази идею/смысл так, чтобы было понятно, о чём ролик. Без выдуманных фактов и хештегов."
+    )
 
     content: list[dict[str, Any]] = [{"type": "text", "text": "\n".join(bits)}]
     for raw in frames[: frame_count()]:
@@ -374,9 +439,14 @@ def caption_from_av(
         ],
     }
     if supports_temperature_fn(use_model):
-        kwargs["temperature"] = 0.5
+        kwargs["temperature"] = 0.4
     resp = client.chat.completions.create(**kwargs)
     out = trim_fn(resp.choices[0].message.content or "")
+    # Prefer A/V-derived caption; never fall back to a thin owner quip.
+    if out:
+        return out
+    if owner and not _owner_is_thin_quip(owner):
+        return owner
     return out or owner
 
 

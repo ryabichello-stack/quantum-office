@@ -4,13 +4,22 @@
 
 Формат записи: дата (МСК), автор, цель, файлы, изменение, проверка, статус, следующий шаг/ограничение.
 
+## 2026-12-05 ~16:25 МСК — Cursor: Max caption-edit keep media + A/V caption quality
+
+- Цель: правка подписи в Max больше не убивает видео/файл; подписи по смыслу ролика (звук+кадры), не «идиотические» quip’ы.
+- Файлы: `text-bot/max_curate.py`, `video_av_caption.py`, tests, README, `.env.example`, CHANGELOG.
+- Изменение: `edit_caption`/`build_edit_payload` — omit attachments (Max `[]` = delete all); refuse empty list; frames start/mid/end; Whisper lang auto; ignore thin owner quips; live restore `mid.…0f61` file+«Такер о войне с Европой».
+- Проверка: unit tests; C4B PUT restore + caption-only PUT smoke (media stays).
+- Статус: PR (extends Hermes A/V from #135).
+- Ограничение: правка подписи в Max UI клиента всё ещё может слать `attachments:[]` — для bot/ops только `edit_caption`.
+
 ## 2026-12-05 ~16:00 МСК — Cursor: Hermes A/V captions for channel-curate video
 
 - Цель: подписи к видео по звуку+картинке (не только thumb), дёшево и быстро через стек Hermes/OpenAI.
 - Файлы: `text-bot/video_av_caption.py`, `channel_curate.py`, tests, README, `.env.example`, CHANGELOG.
 - Изменение: ffmpeg → 3 кадра + ≤60s mono → Whisper → один multimodal call (`gpt-6.1-terra`); MTProto download если Bot API >20MB; фоллбек thumb/essence.
 - Проверка: unit tests; локальный ffmpeg smoke (2s test mp4 → frames+audio).
-- Статус: PR.
+- Статус: superseded by caption-edit+A/V quality PR (this branch includes #135).
 - Ограничение: нужен `ffmpeg`/`ffprobe` на C4B и тот же `OPENAI_API_KEY` (whisper-1). Отдельных Hermes run-creds нет — используется ключ модели стека.
 
 ## 2026-12-05 ~15:46 МСК — Cursor: merged PR #134 (any-size Max mirror)

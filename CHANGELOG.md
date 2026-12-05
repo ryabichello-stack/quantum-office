@@ -11,9 +11,12 @@
 ## [Unreleased]
 
 ### Added
-- Channel-curate video captions: cheap A/V path — `ffmpeg` samples a few JPEG frames + short mono audio → Whisper transcript → one Hermes-stack multimodal caption (`text-bot/video_av_caption.py`). Falls back to Telegram thumb vision, then text essence. Toggle `TELEGRAM_CURATE_AV_CAPTION` (default on).
+- Channel-curate video captions: cheap A/V path — `ffmpeg` samples JPEG frames across the clip (start/mid/end) + short mono audio → Whisper transcript → one Hermes-stack multimodal caption (`text-bot/video_av_caption.py`). Falls back to Telegram thumb vision, then text essence. Toggle `TELEGRAM_CURATE_AV_CAPTION` (default on).
+- Max caption-only edit helper: `max_curate.edit_caption` / `edit_message` — PUT without `attachments` so video/file stay (Max deletes media on `attachments: []`).
 
 ### Fixed
+- Max caption edit media drop: never send empty `attachments` on text-only PUT; refuse `attachments=[]` unless `replace_attachments=True`. Restored Tucker post media after UI caption edit stripped the file.
+- A/V captions: prioritize transcript+timeline frames over owner quips; Whisper language auto; frames not confined to first ~3 minutes.
 - Max large-video mirror: Telegram Bot API `getFile` ≳20MB → MTProto download (`TELEGRAM_API_ID`/`HASH` + proxy); long/heavy clips post to Max as `file` when native `video` never leaves `not.processed`. Backfill script `text-bot/scripts/max_backfill_channel_media.py`.
 - Channel-curate thin captions: short content-aware comment (vision/essence) for empty/short owner text on video/photo/text/file — no more keeping empty quips over meaning.
 - Max channel-curate mirror: HTML `format`, public footer `https://max.ru/channel_epoch_z` (rejects join invites), skip empty/footer-only posts, mirror photo/video/audio/documents via Max `/uploads` after Telegram publish (`file` sent separately per Max rules).

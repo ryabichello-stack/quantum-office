@@ -89,3 +89,63 @@ def test_prefer_file_for_heavy_video():
     assert max_curate._prefer_file_for_video(light) is False
     assert max_curate._prefer_file_for_video(heavy) is True
     assert max_curate._prefer_file_for_video(long) is True
+
+
+def test_build_edit_payload_caption_only_omits_attachments():
+    payload = max_curate.build_edit_payload(text_html="<b>hi</b>")
+    assert payload["text"] == "<b>hi</b>"
+    assert payload["format"] == "html"
+    assert "attachments" not in payload  # omit/null = keep Max media
+
+
+def test_build_edit_payload_rejects_empty_attachments_list():
+    try:
+        max_curate.build_edit_payload(text_html="x", attachments=[])
+        assert False, "expected ValueError"
+    except ValueError as exc:
+        assert "attachments=[]" in str(exc) or "refusing" in str(exc)
+
+
+def test_build_edit_payload_replace_attachments_allows_explicit_list():
+    atts = [{"type": "file", "payload": {"token": "t"}}]
+    payload = max_curate.build_edit_payload(
+        text_html="cap",
+        attachments=atts,
+        replace_attachments=True,
+    )
+    assert payload["attachments"] == atts
+
+
+def test_edit_caption_never_sends_attachments(monkeypatch):
+    monkeypatch.setenv("MAX_CURATE_BOT_TOKEN", "tok")
+    monkeypatch.setenv("MAX_CURATE_CHAT_ID", "-1")
+    monkeypatch.setenv("MAX_CURATE_CHANNEL_LINK", "https://max.ru/channel_epoch_z")
+    monkeypatch.delenv("MAX_CURATE_ENABLED", raising=False)
+
+    captured: dict = {}
+
+    def fake_api(method, *, http="GET", params=None, body=None, timeout=30.0):
+        captured["http"] = http
+        captured["params"] = params
+        captured["body"] = body
+        return {"ok": True, "result": {"success": True}}
+
+    monkeypatch.setattr(max_curate, "_api_json", fake_api)
+    out = max_curate.edit_caption("mid.abc", "<b>Новый</b>")
+    assert out.get("ok") is True
+    assert captured["http"] == "PUT"
+    assert captured["params"]["message_id"] == "mid.abc"
+    assert "attachments" not in captured["body"]
+    assert captured["body"]["text"]
+    assert captured["body"].get("format") == "html"
+    assert out.get("kept_attachments") is True
+
+
+def test_extract_message_mid():
+    assert (
+        max_curate.extract_message_mid(
+            {"message": {"body": {"mid": "mid.ffff123"}}}
+        )
+        == "mid.ffff123"
+    )
+    assert max_curate.extract_message_mid({"mid": "mid.x"}) == "mid.x"

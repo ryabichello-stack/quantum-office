@@ -18,12 +18,22 @@ def test_av_can_disable(monkeypatch):
     assert video_av_caption.enabled() is False
 
 
-def test_frame_timestamps_spread_and_cap_long_clip():
+def test_frame_timestamps_spread_across_full_clip():
     stamps = video_av_caption._frame_timestamps(2003.0, 3)
     assert len(stamps) == 3
     assert stamps[0] < stamps[1] < stamps[2]
-    # Long clip: stay inside first analysis window (< ~3 min), not 33 min deep.
-    assert stamps[-1] < 200.0
+    # Long clip: sample start / mid / late — not confined to the first ~3 min.
+    assert stamps[0] < 200.0
+    assert stamps[1] > 800.0
+    assert stamps[-1] > 1500.0
+
+
+def test_owner_thin_quip_detection():
+    assert video_av_caption._owner_is_thin_quip("Такер - красавчик)")
+    assert video_av_caption._owner_is_thin_quip("🔥")
+    assert not video_av_caption._owner_is_thin_quip(
+        "Такер о войне с Европой — разбор аргументов."
+    )
 
 
 def test_silence_hallucination_filter():
