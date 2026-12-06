@@ -41,11 +41,12 @@ MEDIA_GROUP_WAIT_S = float(os.getenv("TELEGRAM_CURATE_ALBUM_WAIT_S", "2.8"))
 
 REWRITE_SYSTEM = """Ты редактор канала «Заметки эпохи».
 
-Задача: аккуратно оформить УЖЕ данный текст для Telegram. Не сочинять новость заново.
+Задача: слегка перефразировать УЖЕ данный текст для Telegram — не копировать дословно и не сочинять новость заново.
 
 ГЛАВНОЕ:
-• Сохрани факты, имена, цифры, даты, тон и живые формулировки.
-• Лёгкий умный юмор / ирония — только если не ломают смысл и не добавляют новых фактов.
+• Лёгкий парафраз на 1 проход: другие слова/порядок там, где уместно, но смысл тот же.
+• Сохрани факты, имена, цифры, даты, тон, иронию и живой голос автора.
+• Не сглаживай иронию и не делай «нейтральный пресс-релиз».
 • Короткий вход → короткий выход. Одну фразу не раздувай в статью.
 • Не придумывай заголовок, хук, лид, вывод, списки и хештеги, если их не было во входе.
 • Убери чужие «подписывайтесь», рекламу и ссылки на чужие каналы.
@@ -94,8 +95,8 @@ TEXT_ESSENCE_SYSTEM = """Ты редактор канала «Заметки э�
 def rewrite_mode() -> str:
     """smart (default) | off | light | full.
 
-    smart — умная модель: оформить текст / для медиа без текста — vision-подпись.
-    off/light — исходный текст как есть (только срезать чужой CTA).
+    smart — лёгкий парафраз (тон/ирония/факты) + vision/A/V для тонкого текста.
+    off/light — исходный текст как есть (только срезать чужой CTA); light ≠ paraphrase.
     full — устаревший алиас smart.
     """
     raw = (os.getenv("TELEGRAM_CURATE_REWRITE_MODE") or "smart").strip().lower()
@@ -1026,7 +1027,8 @@ def rewrite_text(source: str, *, openai_api_key: str, model: str) -> str:
 
     client = OpenAI(api_key=openai_api_key)
     user = (
-        "Оформи текст для Telegram. Не выдумывай фактов. "
+        "Слегка перефразируй текст для Telegram: не копируй дословно, "
+        "сохрани суть, тон и иронию, не выдумывай фактов. "
         "Короткий вход — короткий выход. Без новых хештегов и списков.\n\n"
         f"{src[:6000]}"
     )
@@ -1463,8 +1465,8 @@ def prepare_body(
     """Smart format existing text; short content-aware comment when text is thin.
 
     TELEGRAM_CURATE_REWRITE_MODE:
-      smart — default; format with LLM; A/V → vision/essence if empty/short text
-      off / light — original text only (+ strip foreign CTA)
+      smart — default; light paraphrase (tone/irony kept); A/V → vision/essence if thin
+      off / light — original text only (+ strip foreign CTA); light is NOT paraphrase
 
     Applies to video / photo / text / file: thin owner text (<80 chars) should become
     a short comment reflecting the content's meaning — not a long essay and not an
@@ -1906,11 +1908,11 @@ def handle_owner_message(
                 "text": (
                     "Лента «Заметки эпохи»\n\n"
                     "Перешлите сюда пост (текст / фото / видео / карусель):\n"
-                    "• текст — оформляю аккуратно (smart) или как есть (off/light);\n"
+                    "• текст — лёгкий парафраз с тоном/иронией (smart) или как есть (off/light);\n"
                     "• фото/видео с коротким текстом — короткий комментарий по сути;\n"
                     "• видео: звук (короткий транскрипт) + несколько кадров, не только превью;\n"
                     "• альбом — целиком; в конце ссылка на канал.\n"
-                    "REWRITE_MODE=smart|off|light (prod: smart)\n"
+                    "REWRITE_MODE=smart|off|light (prod: smart; light=1:1, не парафраз)\n"
                     "После Telegram — зеркало текста в Max (если MAX_CURATE_* заданы).\n\n"
                     f"Канал TG: {ch}\n"
                     f"Ссылка TG: {channel_link(ch) or '—'}\n"
