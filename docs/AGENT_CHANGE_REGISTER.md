@@ -9,8 +9,8 @@
 - Цель: Денис — посты TG/Max шли почти 1:1; нужен лёгкий парафраз с сохранением сути и иронии.
 - Файлы: `text-bot/channel_curate.py`, `text-bot/.env.example`, CHANGELOG, этот реестр.
 - Изменение: `REWRITE_SYSTEM` + user prompt `rewrite_text` — лёгкий парафраз (не дословная копия); режим остаётся `smart`. `light` по-прежнему passthrough — не использовать для парафраза.
-- Проверка: unit tests channel_curate; prod env уже `REWRITE_MODE=smart` (менять env не нужно).
-- Статус: PR + deploy `/opt/channel-curate` после merge/hot-apply.
+- Проверка: unit tests channel_curate (22); prod env уже `REWRITE_MODE=smart` (env не меняли).
+- Статус: PR #137; hot-deploy C4B `/opt/channel-curate/channel_curate.py` + restart `channel-curate` (~19:36 МСК); backup `backups/channel_curate.py.20261206-193629.bak`.
 - Ограничение: не ставить `TELEGRAM_CURATE_REWRITE_MODE=light`.
 
 ## 2026-12-05 ~16:25 МСК — Cursor: harden A/V captions + deploy #135
