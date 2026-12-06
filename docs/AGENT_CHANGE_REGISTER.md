@@ -4,6 +4,15 @@
 
 Формат записи: дата (МСК), автор, цель, файлы, изменение, проверка, статус, следующий шаг/ограничение.
 
+## 2026-12-06 ~19:40 МСК — Cursor: curate light paraphrase (smart prompt)
+
+- Цель: Денис — посты TG/Max шли почти 1:1; нужен лёгкий парафраз с сохранением сути и иронии.
+- Файлы: `text-bot/channel_curate.py`, `text-bot/.env.example`, CHANGELOG, этот реестр.
+- Изменение: `REWRITE_SYSTEM` + user prompt `rewrite_text` — лёгкий парафраз (не дословная копия); режим остаётся `smart`. `light` по-прежнему passthrough — не использовать для парафраза.
+- Проверка: unit tests channel_curate; prod env уже `REWRITE_MODE=smart` (менять env не нужно).
+- Статус: PR + deploy `/opt/channel-curate` после merge/hot-apply.
+- Ограничение: не ставить `TELEGRAM_CURATE_REWRITE_MODE=light`.
+
 ## 2026-12-05 ~16:25 МСК — Cursor: harden A/V captions + deploy #135
 
 - Цель: Денис — последняя Max-подпись бессмысленная; ужесточить смысл + выкатить #135 на C4B.
