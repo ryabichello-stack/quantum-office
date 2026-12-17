@@ -3,3 +3,4 @@
 Публиковать каталог site-47z целиком с fonts. Бренд-комплект хранится в brand-47z. Отдельный HTTPS vhost только для 47z.ru. Не менять a, acc, MX, TXT и другие сайты.
 Варианты знака для бланка — brand-47z/options.svg, на сайте 03 с жёлтой полосой #FFD400.
 Рабочий адрес https://47z.ru/. Отдельный vhost и SNI для корня. Подключение команды через deploy/cloud-ssh/bootstrap.sh из delno и ssh -F ~/.ssh/delno-cloud/config delno-prod.
+Бланк 47Z.docx — для писем, 47Z.pdf — для печати. Контакты и реквизиты находятся в колонтитулах.
