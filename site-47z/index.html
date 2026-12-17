@@ -2,8 +2,14 @@
 <html lang="ru">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>47Z — разработка ПО и усиление IT-команд для финтеха</title>
-<meta name="description" content="Десять лет опыта в финтехе. Заказная разработка ПО, выделенные IT-команды, аутстаффинг и AI-интеграции для финансовых сервисов.">
+<title>47Z — разработка ПО и усиление IT-команд для бизнеса</title>
+<meta name="description" content="Инженерная команда для бизнеса. Заказная разработка ПО, выделенные IT-команды и аутстаффинг. Компетенции в финтехе, ИИ и блокчейн-разработке.">
+<meta property="og:title" content="47Z — разработка ПО и усиление IT-команд для бизнеса">
+<meta property="og:description" content="Инженерная команда для бизнеса. Заказная разработка ПО, выделенные IT-команды и аутстаффинг. Компетенции в финтехе, ИИ и блокчейн-разработке.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://47z.ru/">
+<meta property="og:site_name" content="47Z">
+<meta property="og:locale" content="ru_RU">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='10' fill='%23ff540d'/%3E%3Cpath d='M9 10H30L10 30H31' stroke='white' stroke-width='5' fill='none'/%3E%3C/svg%3E">
 <style>
 *{box-sizing:border-box}
@@ -92,17 +98,28 @@ footer{display:grid;gap:16px}
 summary{font-size:clamp(18px,5vw,25px)}
 summary:after{flex-shrink:0}
 }
+
+.experience{border-top:1px solid #cecfca;display:flex;align-items:center;gap:4vw;padding:32px 0}
+.experience p{font-size:clamp(18px,1.8vw,30px);max-width:none;color:#181917;font-weight:600;text-wrap:balance}
+.expert{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.expert article{padding:30px 24px;min-width:0}
+.expert h3{font-size:clamp(24px,2.1vw,34px);overflow-wrap:anywhere}
+.expert p{font-size:18px}
+.expert article:last-child{background:#ffdfca;color:#181917}
+.expert article:last-child p{color:#443329}
+@media(max-width:1000px){.expert,.experience{display:grid;grid-template-columns:1fr}}
+@media(max-width:480px){.copy small{font-size:11px;letter-spacing:.04em}}
 </style>
 <header id="top">
 <a href="#top" aria-label="47Z — начало страницы"><svg class="logo" viewBox="0 0 106 40" aria-hidden="true"><path fill="currentColor" d="M17 2H28L13 23H23V15H33V23H38V31H33V38H23V31H1V24ZM36 2H68V10L53 38H41L57 11H36Z"/><path fill="#fa510e" d="M73 2H105V10L85 29H105V38H70V30L90 11H73Z"/></svg></a>
 <button id="menu" aria-label="Меню" aria-controls="links" aria-expanded="false">☰</button>
-<nav id="links"><a href="#fintech">Финтех</a><a href="#services">Услуги</a><a href="#contact">Контакты</a></nav>
+<nav id="links"><a href="#skills">Компетенции</a><a href="#services">Форматы работы</a><a href="#contact">Контакты</a></nav>
 </header>
 <main>
 <section class="hero">
-<div class="copy"><small>47Z / Fintech</small>
-<h1>Разрабатываем ПО и усиливаем команды для финтеха</h1>
-<p>Команда с десятилетним опытом разработки финтех-решений. Берём проект под ключ или подключаем специалистов к вашей команде</p>
+<div class="copy"><small>Инженерная команда для бизнеса</small>
+<h1>Разрабатываем ПО и усиливаем IT-команды</h1>
+<p>Берём проект под ключ, подключаем выделенную команду или отдельных специалистов.</p>
 <a class="btn" href="mailto:Office@47z.ru">Обсудить проект <span aria-hidden="true">↗</span></a></div>
 <figure aria-hidden="true">
 <svg viewBox="0 0 560 560" width="100%">
@@ -115,6 +132,13 @@ summary:after{flex-shrink:0}
 <g transform="translate(280 280) rotate(-13) skewX(-11) scale(.93 .84) translate(-308 -245)" fill="#211e19" stroke="#ff733c" stroke-width="1.5">
 <g id="layers"></g><use href="#z" fill="#fa510e" stroke="none"/>
 </g></svg></figure></section>
+<div class="experience"><small>Опыт команды</small><p>Более 20 лет в IT · более 10 лет в финтехе · более 4 лет в ИИ</p></div>
+<section id="skills"><h2>Компетенции</h2>
+<div class="expert">
+<article><h3>Финтех</h3><p>Проектируем финансовые сервисы с учётом статусов операций, прав доступа и сверки данных.</p><a href="#fintech">Примеры задач ↓</a></article>
+<article><h3>AI-разработка и интеграции</h3><p>Встраиваем ИИ в рабочие процессы. Например, можно настроить поиск по базе знаний с указанием источников и проверить точность ответов на примерах команды.</p></article>
+<article><h3>Блокчейн-разработка</h3><p>Разрабатываем блокчейны и решения на их базе. Возможные задачи — спроектировать архитектуру сети, написать смарт-контракты и связать их с действующим ПО.</p></article>
+</div></section>
 <section id="fintech"><small>Примеры задач</small><h2>Финтех</h2>
 <div class="areas">
 <article><h3>Платежи</h3><p>Настроить приём платежей, возвраты и сверку операций. Исключить повторное списание при повторе запроса.</p></article>
@@ -122,11 +146,10 @@ summary:after{flex-shrink:0}
 <article><h3>Личные кабинеты</h3><p>Дать клиенту доступ к счетам и истории операций. Настроить разные права для бухгалтера и руководителя.</p></article>
 <article><h3>Миграция и автоматизация</h3><p>Перенести данные из прежней системы, сверить остатки и автоматизировать подготовку отчётности.</p></article>
 </div></section>
-<section id="services"><h2>Услуги</h2>
-<details open><summary><span class="num">01</span>Заказная разработка ПО</summary><p>Берём проект под ключ. Уточняем требования, проектируем архитектуру и интерфейсы, пишем код, тестируем и запускаем сервис.</p></details>
+<section id="services"><h2>Форматы работы</h2>
+<details open><summary><span class="num">01</span>Заказная разработка ПО</summary><p>Начинаем с системного анализа процессов и требований. Проектируем архитектуру, разрабатываем сервис и интеграции, проводим тестирование. После запуска сопровождаем систему и выпускаем обновления.</p></details>
 <details><summary><span class="num">02</span>Выделенные IT-команды</summary><p>Подключаем готовую команду для развития продукта. Согласуем состав, распределяем роли и планируем релизы вместе с вашим руководителем продукта.</p></details>
 <details><summary><span class="num">03</span>IT-аутстаффинг отдельных специалистов</summary><p>Если в вашей команде не хватает разработчика, аналитика или тестировщика, подберём специалиста под стек и задачи. Вы ставите задачи и управляете загрузкой.</p></details>
-<details><summary><span class="num">04</span>AI-разработка и интеграции</summary><p>Встраиваем AI в действующие системы. Например, помощник для поддержки находит ответ в базе знаний и показывает оператору источник. До запуска оцениваем точность на ваших примерах.</p></details>
 </section>
 <section id="contact"><small>Контакты</small><h2>Office@47z.ru</h2></section>
 </main>
@@ -140,6 +163,7 @@ function toggle(open){
 }
 menu.onclick=()=>toggle(!nav.classList.contains('open'))
 nav.onclick=()=>toggle(false)
+document.querySelector('header').addEventListener('focusout',e=>{if(!e.currentTarget.contains(e.relatedTarget)) toggle(false)})
 document.onkeydown=e=>{if(e.key==='Escape'&&nav.classList.contains('open')){toggle(false);menu.focus()}}
 
 const layers=document.querySelector('#layers')

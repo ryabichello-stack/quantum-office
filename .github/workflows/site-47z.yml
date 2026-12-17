@@ -21,7 +21,9 @@ jobs:
                   page.goto(Path('site-47z/index.html').resolve().as_uri())
                   page.evaluate('document.fonts.ready')
                   assert page.evaluate("document.fonts.check('650 40px Manrope','Финтех')")
-                  assert 'финтех' in page.title()
+                  assert page.title()==page.locator('meta[property="og:title"]').get_attribute('content')
+                  assert page.locator('h1').inner_text()=='Разрабатываем ПО и усиливаем IT-команды'
+                  assert page.locator('meta[property="og:description"]').get_attribute('content')==page.locator('meta[name=description]').get_attribute('content')
                   assert page.locator('meta[name=description]').get_attribute('content')
                   assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
                   page.screenshot(path=f'{width}.png',full_page=True)
@@ -34,11 +36,12 @@ jobs:
                       press('Enter','#menu')
                       press('Escape','#menu')
                       press('Space','#menu')
-                  for link in ['fintech','services','contact']:
+                  for link in ['skills','services','contact']:
                       press('Tab',f'nav a[href="#{link}"]')
                   press('Tab','.btn')
                   assert page.locator('a[href="mailto:Office@47z.ru"]').count()==1
-                  for i in range(1,5):
+                  press('Tab','a[href="#fintech"]')
+                  for i in range(1,4):
                       target=f'details:nth-of-type({i})'
                       press('Tab',target+' summary')
                       press('Enter',target+' summary')
