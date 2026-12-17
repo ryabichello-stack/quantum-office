@@ -16,21 +16,44 @@ jobs:
           from playwright.sync_api import sync_playwright
           with sync_playwright() as p:
               browser = p.chromium.launch(channel='chrome')
-              for width in (375, 1440):
-                  page = browser.new_page(viewport=dict(width=width,height=900))
+              for width in (390, 1440):
+                  page = browser.new_page(viewport=dict(width=width,height=844 if width==390 else 900))
                   page.goto(Path('site-47z/index.html').resolve().as_uri())
+                  page.evaluate('document.fonts.ready')
+                  assert page.evaluate("document.fonts.check('650 40px Manrope','Финтех')")
+                  assert page.title()==page.locator('meta[property="og:title"]').get_attribute('content')
+                  assert page.locator('h1').inner_text()=='Разрабатываем ПО и усиливаем IT-команды'
+                  assert page.locator('meta[property="og:description"]').get_attribute('content')==page.locator('meta[name=description]').get_attribute('content')
+                  assert page.locator('meta[name=description]').get_attribute('content')
                   assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
                   page.screenshot(path=f'{width}.png',full_page=True)
-                  page.locator('.controls button').last.click()
-                  assert page.locator('output').inner_text() == '02 / 03'
-                  if width == 375:
-                      page.click('#menu')
-                  page.click('nav a[href="#services"]')
-                  page.click('details:nth-of-type(2) summary')
-                  assert page.locator('details:nth-of-type(2) p').is_visible()
-                  assert page.locator('a[href^="mailto:"]').count() == 3
+                  def press(key, selector):
+                      page.keyboard.press(key)
+                      assert page.locator(selector).evaluate("el=>el===document.activeElement"), selector
+                  press('Tab','header > a')
+                  if width==390:
+                      press('Tab','#menu')
+                      press('Enter','#menu')
+                      press('Escape','#menu')
+                      press('Space','#menu')
+                  for link in ['skills','services','contact']:
+                      press('Tab',f'nav a[href="#{link}"]')
+                  press('Tab','.btn')
+                  assert page.locator('a[href="mailto:Office@47z.ru"]').count()==1
+                  press('Tab','a[href="#fintech"]')
+                  for i in range(1,4):
+                      target=f'details:nth-of-type({i})'
+                      press('Tab',target+' summary')
+                      press('Enter',target+' summary')
+                      assert page.locator(target+' p').is_visible()==(i!=1)
+                  press('Tab','footer a')
               browser.close()
           PY
+      - name: Check apex DNS and HTTPS without changing routing
+        run: |
+          echo "Apex $(dig +short 47z.ru A)" >> "$GITHUB_STEP_SUMMARY"
+          curl -sS -I --max-time 10 https://47z.ru/ -o /dev/null -w 'HTTPS %{http_code}' >> "$GITHUB_STEP_SUMMARY" || echo ' HTTPS unavailable' >> "$GITHUB_STEP_SUMMARY"
+          cat "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
           name: layouts

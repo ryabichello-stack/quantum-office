@@ -1,0 +1,19 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>47Z — превью</title>
+<style>body{background:#252526;color:white;text-align:center;margin:0;font:16px Arial}button,a{color:white;background:#393939;border:0;border-radius:20px;padding:12px 16px;cursor:pointer;font:inherit;text-decoration:none}nav{padding:12px 0;display:flex;justify-content:center;gap:4px;flex-wrap:wrap}button[aria-pressed=true]{background:white;color:black}iframe{border:0;transform-origin:top center;position:absolute;left:50%;background:white}main{position:relative;overflow:hidden;height:calc(100dvh - 70px)}</style>
+<nav><button>1440 px</button><button>iPhone 390 px</button><a href="../site-47z/index.html">На весь экран</a></nav>
+<main><iframe title="47Z" src="../site-47z/index.html"></iframe></main>
+<script>
+const frame=document.querySelector('iframe'),buttons=document.querySelectorAll('button')
+function resize(width){
+ const scale=Math.min(1,innerWidth/width,frame.parentElement.clientHeight/(width===390?844:900))
+ frame.width=width
+ frame.height=width===390?844:900
+ frame.style.marginLeft=-width/2+'px'
+ frame.style.transform='scale('+scale+')'
+ buttons.forEach((b,i)=>b.setAttribute('aria-pressed',width===[1440,390][i]))
+}
+buttons[0].onclick=()=>resize(1440)
+buttons[1].onclick=()=>resize(390)
+window.onresize=()=>resize(Number(frame.width))
+resize(innerWidth<700?390:1440)
+</script></html>

@@ -2,12 +2,18 @@
 <html lang="ru">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>47Z — заказная разработка ПО, AI и IT-аутстаффинг</title>
-<meta name="description" content="Создаём веб-сервисы и приложения, внедряем AI в бизнес-процессы и подключаем готовые IT-команды к вашим проектам.">
+<title>47Z — разработка ПО и усиление IT-команд для бизнеса</title>
+<meta name="description" content="Инженерная команда для бизнеса. Заказная разработка ПО, выделенные IT-команды и аутстаффинг. Компетенции в финтехе, ИИ и блокчейн-разработке.">
+<meta property="og:title" content="47Z — разработка ПО и усиление IT-команд для бизнеса">
+<meta property="og:description" content="Инженерная команда для бизнеса. Заказная разработка ПО, выделенные IT-команды и аутстаффинг. Компетенции в финтехе, ИИ и блокчейн-разработке.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://47z.ru/">
+<meta property="og:site_name" content="47Z">
+<meta property="og:locale" content="ru_RU">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='10' fill='%23ff540d'/%3E%3Cpath d='M9 10H30L10 30H31' stroke='white' stroke-width='5' fill='none'/%3E%3C/svg%3E">
 <style>
 *{box-sizing:border-box}
-body{margin:0;background:#f8f8f5;color:#181917;font:16px/1.5 Arial,sans-serif;--accent:#fa510e}
+body{margin:0;background:#f8f8f5;color:#181917;font:450 16px/1.5 Manrope,Arial,sans-serif;--accent:#fa510e}
 main,header,footer{width:min(88%,1400px);margin:auto}
 a{color:inherit;text-decoration:none}
 button{border:none;background:none;cursor:pointer;font:inherit;color:inherit}
@@ -32,10 +38,6 @@ h1 b{color:var(--accent);font-weight:inherit}
 p{color:#565854;font-size:clamp(17px,1.4vw,22px);max-width:29em;letter-spacing:-.015em}
 .copy .btn{margin-top:36px}
 figure{margin:0;position:relative}
-canvas{display:block;width:113%;margin:-8% 0 -7% -5%;aspect-ratio:1}
-.controls{justify-content:flex-end;gap:8px}
-.controls button,#menu{border:1px solid #ccc;border-radius:50%;width:46px;height:46px;font-size:21px}
-.controls output{margin-right:14px;font:13px monospace}
 section+section,footer{border-top:1px solid #cecfca;padding:68px 0}
 h2{font-size:clamp(42px,4.6vw,78px);margin:0 0 48px}
 details{border-top:1px solid #d7d8d3}
@@ -59,13 +61,13 @@ footer{padding:24px 0;font-size:14px}
 header{height:78px;gap:12px}
 .logo{width:74px}
 #menu{display:block}
-header .btn{margin-left:auto;gap:8px;padding:12px 15px}
+#menu{margin-left:auto}
 nav{display:none;position:absolute;top:100%;width:100%;background:#f8f8f5;padding:20px;box-shadow:0 16px 25px #0001}
 nav.open{display:grid}
 .hero{display:block;padding:54px 0 24px}
 h1{font-size:clamp(41px,10.7vw,78px);margin:22px 0}
 figure{max-width:480px;margin:auto}
-canvas{width:110%;margin:-3% -5% -9%}
+
 .row{display:grid}
 article{padding:28px}
 section+section,#contact{padding:46px 0}
@@ -74,35 +76,84 @@ summary{line-height:1.15}
 }
 @media(max-width:370px){header .btn span{display:none}}
 @media(prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}}
+
+@font-face{font-family:Manrope;src:url(fonts/manrope-latin-wght-normal.woff2);font-weight:200 800;font-display:swap}
+@font-face{font-family:Manrope;src:url(fonts/manrope-cyrillic-wght-normal.woff2);font-weight:200 800;unicode-range:U+0400-04FF;font-display:swap}
+:focus-visible{outline:3px solid #1854ce;outline-offset:4px}
+h1,h2,h3{font-weight:650;letter-spacing:-.05em;line-height:1.08}
+h1{font-size:clamp(43px,4.7vw,76px);text-wrap:balance}
+.btn{font-weight:600}
+.areas{display:grid;grid-template-columns:1fr 1fr;gap:38px}
+.areas article{background:none;color:inherit;padding:22px 0;border-radius:0;border-top:2px solid #181917}
+.areas p{color:#565854}
+small+h2{margin-top:20px}
+#contact h2{font-size:min(9vw,95px);margin-bottom:0}
+#menu{width:48px;height:48px;border-radius:50%;border:1px solid #ccc}
+@media(max-width:850px){
+h1{font-size:clamp(30px,8.6vw,58px);text-wrap:pretty}
+.hero{padding-top:32px}
+figure{margin-top:32px}
+.areas{grid-template-columns:1fr;gap:24px}
+footer{display:grid;gap:16px}
+summary{font-size:clamp(18px,5vw,25px)}
+summary:after{flex-shrink:0}
+}
+
+.experience{border-top:1px solid #cecfca;display:flex;align-items:center;gap:4vw;padding:32px 0}
+.experience p{font-size:clamp(18px,1.8vw,30px);max-width:none;color:#181917;font-weight:600;text-wrap:balance}
+.expert{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.expert article{padding:30px 24px;min-width:0}
+.expert h3{font-size:clamp(24px,2.1vw,34px);overflow-wrap:anywhere}
+.expert p{font-size:18px}
+.expert article:last-child{background:#ffdfca;color:#181917}
+.expert article:last-child p{color:#443329}
+@media(max-width:1000px){.expert,.experience{display:grid;grid-template-columns:1fr}}
+@media(max-width:480px){.copy small{font-size:11px;letter-spacing:.04em}}
 </style>
 <header id="top">
 <a href="#top" aria-label="47Z — начало страницы"><svg class="logo" viewBox="0 0 106 40" aria-hidden="true"><path fill="currentColor" d="M17 2H28L13 23H23V15H33V23H38V31H33V38H23V31H1V24ZM36 2H68V10L53 38H41L57 11H36Z"/><path fill="#fa510e" d="M73 2H105V10L85 29H105V38H70V30L90 11H73Z"/></svg></a>
-<nav id="links"><a href="#services">Услуги</a><a href="#formats">Форматы работы</a><a href="#contact">Контакты</a></nav>
-<a class="btn" href="#contact">Связаться <span>↗</span></a>
 <button id="menu" aria-label="Меню" aria-controls="links" aria-expanded="false">☰</button>
+<nav id="links"><a href="#skills">Компетенции</a><a href="#services">Форматы работы</a><a href="#contact">Контакты</a></nav>
 </header>
 <main>
 <section class="hero">
-<div class="copy"><small>47Z / IT-студия</small>
-<h1>Разработка ПО<br>и AI-решений<b>.</b></h1>
-<p>Создаём цифровые продукты под заказ, внедряем AI и подключаем готовые IT-команды к вашим проектам.</p>
-<a class="btn" href="#contact">Обсудить проект <span>↗</span></a></div>
-<figure aria-label="Коллекция объёмных форм">
-<canvas width="1420" height="1420" aria-hidden="true"></canvas>
-<div class="controls"><output>01 / 03</output><button aria-label="Предыдущая форма">←</button><button aria-label="Следующая форма">→</button></div>
-</figure></section>
-<section id="services"><h2>Что мы делаем</h2>
-<details open><summary><span class="num">01</span>Заказная разработка</summary><p>Разрабатываем веб-сервисы, личные кабинеты и внутренние системы. Например, в кабинете дилера можно собрать заказ, проверить остатки в учётной системе и отследить отгрузку.</p></details>
-<details><summary><span class="num">02</span>AI для бизнеса</summary><p>Встраиваем AI в рабочие процессы. Например, помощник для поддержки находит ответ в базе знаний и показывает оператору источник. До запуска проверяем качество ответов на ваших примерах и определяем, когда нужен человек.</p></details>
-<details><summary><span class="num">03</span>IT-аутстаффинг</summary><p>Подключаем готовую команду к вашему продукту. Вместе определяем нужные роли, стек и загрузку. Разработчики, аналитики и тестировщики работают в вашем трекере и участвуют в планировании и ревью.</p></details>
-</section>
-<section id="formats"><h2>Как будем работать</h2><div class="row">
-<article><h3>Проект под ключ</h3><p>У вас есть бизнес-задача. Мы уточняем требования, оцениваем сроки и бюджет, показываем прототип и ведём разработку до запуска.</p><a href="mailto:office@quantumlabs.ru?subject=47Z%20—%20Проект">Обсудить задачу ↗</a></article>
-<article><h3>Выделенная команда</h3><p>Вы управляете продуктом и определяете приоритеты. Мы подбираем состав команды и согласуем с вами дату старта и порядок подключения.</p><a href="mailto:office@quantumlabs.ru?subject=47Z%20—%20Команда">Запросить команду ↗</a></article>
+<div class="copy"><small>Инженерная команда для бизнеса</small>
+<h1>Разрабатываем ПО и усиливаем IT-команды</h1>
+<p>Берём проект под ключ, подключаем выделенную команду или отдельных специалистов.</p>
+<a class="btn" href="mailto:Office@47z.ru">Обсудить проект <span aria-hidden="true">↗</span></a></div>
+<figure aria-hidden="true">
+<svg viewBox="0 0 560 560" width="100%">
+<defs>
+<pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M40 0H0V40" fill="none" stroke="#deded7"/></pattern>
+<path id="z" d="M100 78H462V163L241 365H462V466H68V378L289 177H100Z"/>
+</defs>
+<path fill="url(#grid)" d="M0 0H560V560H0Z"/>
+<path stroke="#181917" d="M0 10H20M10 0V20M540 550H560M550 540V560M0 550H20M10 540V560M540 10H560M550 0V20"/>
+<g transform="translate(280 280) rotate(-13) skewX(-11) scale(.93 .84) translate(-308 -245)" fill="#211e19" stroke="#ff733c" stroke-width="1.5">
+<g id="layers"></g><use href="#z" fill="#fa510e" stroke="none"/>
+</g></svg></figure></section>
+<div class="experience"><small>Опыт команды</small><p>Более 20 лет в IT · более 10 лет в финтехе · более 4 лет в ИИ</p></div>
+<section id="skills"><h2>Компетенции</h2>
+<div class="expert">
+<article><h3>Финтех</h3><p>Проектируем финансовые сервисы с учётом статусов операций, прав доступа и сверки данных.</p><a href="#fintech">Примеры задач ↓</a></article>
+<article><h3>AI-разработка и интеграции</h3><p>Встраиваем ИИ в рабочие процессы. Например, можно настроить поиск по базе знаний с указанием источников и проверить точность ответов на примерах команды.</p></article>
+<article><h3>Блокчейн-разработка</h3><p>Разрабатываем блокчейны и решения на их базе. Возможные задачи — спроектировать архитектуру сети, написать смарт-контракты и связать их с действующим ПО.</p></article>
 </div></section>
-<section id="contact"><small>Контакты</small><h2 style="margin-top:24px">Обсудим вашу задачу?</h2><p>Расскажите, что хотите запустить или кого не хватает в команде. Если есть сроки, укажите их в письме.</p><a href="mailto:office@quantumlabs.ru?subject=47Z">office@quantumlabs.ru ↗</a></section>
+<section id="fintech"><small>Примеры задач</small><h2>Финтех</h2>
+<div class="areas">
+<article><h3>Платежи</h3><p>Настроить приём платежей, возвраты и сверку операций. Исключить повторное списание при повторе запроса.</p></article>
+<article><h3>Банковские интеграции</h3><p>Связать учётную систему с API банка, чтобы отправлять платёжные поручения и получать выписки.</p></article>
+<article><h3>Личные кабинеты</h3><p>Дать клиенту доступ к счетам и истории операций. Настроить разные права для бухгалтера и руководителя.</p></article>
+<article><h3>Миграция и автоматизация</h3><p>Перенести данные из прежней системы, сверить остатки и автоматизировать подготовку отчётности.</p></article>
+</div></section>
+<section id="services"><h2>Форматы работы</h2>
+<details open><summary><span class="num">01</span>Заказная разработка ПО</summary><p>Начинаем с системного анализа процессов и требований. Проектируем архитектуру, разрабатываем сервис и интеграции, проводим тестирование. После запуска сопровождаем систему и выпускаем обновления.</p></details>
+<details><summary><span class="num">02</span>Выделенные IT-команды</summary><p>Подключаем готовую команду для развития продукта. Согласуем состав, распределяем роли и планируем релизы вместе с вашим руководителем продукта.</p></details>
+<details><summary><span class="num">03</span>IT-аутстаффинг отдельных специалистов</summary><p>Если в вашей команде не хватает разработчика, аналитика или тестировщика, подберём специалиста под стек и задачи. Вы ставите задачи и управляете загрузкой.</p></details>
+</section>
+<section id="contact"><small>Контакты</small><h2>Office@47z.ru</h2></section>
 </main>
-<footer>© 47Z Studio<a href="#top">Наверх ↑</a></footer>
+<footer><div>ИП Рябов Денис Вадимович<br>Санкт-Петербург</div><div>ИНН 471405233378<br>ОГРНИП 319784700141500</div><a href="#top">Наверх ↑</a></footer>
 <script>
 const menu=document.querySelector('#menu'),nav=document.querySelector('nav')
 function toggle(open){
@@ -112,49 +163,14 @@ function toggle(open){
 }
 menu.onclick=()=>toggle(!nav.classList.contains('open'))
 nav.onclick=()=>toggle(false)
+document.querySelector('header').addEventListener('focusout',e=>{if(!e.currentTarget.contains(e.relatedTarget)) toggle(false)})
 document.onkeydown=e=>{if(e.key==='Escape'&&nav.classList.contains('open')){toggle(false);menu.focus()}}
-const ctx=document.querySelector('canvas').getContext('2d')
-const {sin,cos,PI,hypot}=Math
-let index=0
-function point(t){
- const r=2+.76*cos(3*t)
- if(index===1)return [2.4*cos(t),1.85*sin(t),1.6*sin(3*t)]
- if(index===2)return [2.4*sin(t),1.48*sin(2*t),cos(t)]
- return [r*sin(2*t+.45),-r*cos(2*t+.45),1.35*sin(3*t)]
+
+const layers=document.querySelector('#layers')
+for(let i=32;i>0;i--){
+ const plate=document.createElementNS('http://www.w3.org/2000/svg','use')
+ plate.setAttribute('href','#z')
+ plate.setAttribute('transform','translate('+i*2+' '+i*2.7+')')
+ layers.append(plate)
 }
-function draw(){
- const planes=[]
- for(let i=0;i<420;i++){
-  const t=i*PI/210,[x,y,z]=point(t),[a,b,c]=point(t+.001)
-  planes.push({x,y,z,angle:Math.atan2(b-y,a-x),ratio:Math.abs(c-z)/hypot(a-x,b-y,c-z)})
- }
- const bounds=['x','y'].map(k=>{
-  const values=planes.map(p=>p[k])
-  return [Math.min(...values),Math.max(...values)]
- })
- const scale=1300/(Math.max(...bounds.map(([a,b])=>b-a))+1.68)
- const [cx,cy]=bounds.map(([a,b])=>(a+b)/2)
- ctx.clearRect(0,0,1420,1420)
- for(const {x,y,z,angle,ratio} of planes.sort((a,b)=>a.z-b.z)){
-  ctx.save()
-  ctx.translate(710+(x-cx)*scale,710+(y-cy)*scale)
-  ctx.rotate(angle)
-  ctx.scale(.045+.955*ratio,1)
-  const radius=scale*.84
-  const g=ctx.createLinearGradient(-radius*cos(angle+.8),radius*sin(angle+.8),radius*cos(angle+.8),-radius*sin(angle+.8))
-  ;['#ffb077','#ff6615','#ff4300','#9c1900','#430900'].forEach((color,i)=>g.addColorStop(i/4,color))
-  ctx.fillStyle=g
-  ctx.beginPath()
-  ctx.arc(0,0,radius,0,2*PI)
-  ctx.fill()
-  ctx.strokeStyle='#ffae69'
-  ctx.lineWidth=2.4
-  ctx.stroke()
-  ctx.restore()
- }
- document.querySelector('output').value='0'+(index+1)+' / 03'
-}
-document.querySelectorAll('.controls button').forEach((button,i)=>button.onclick=()=>{index=(index+(i?1:2))%3;draw()})
-draw()
-</script>
-</html>
+</script></html>
