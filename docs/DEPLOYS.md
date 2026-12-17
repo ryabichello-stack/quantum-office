@@ -7,3 +7,4 @@
 Внешняя проверка GitHub Actions 50061716941 успешна, HTML совпал с версией в main. Из Амстердама тайм-аут, в Минске ошибка DNS.
 17.12.2026 — 47z.ru, d142027, PR #144, CI 50063226414. Под общей блокировкой заменён index.html. HTTPS и совпадение страницы с релизом проверены. Бэкап index.before и аварийный rollback.sh в /opt/delno/release/47z-d142027.
 17.12.2026 — 47z.ru 37eac31, PR #146, CI 50064576182. Под release lock обновлён HTML. HTTPS smoke прошёл с побайтовым сравнением. Резервная копия index.before и аварийный rollback.sh в /opt/delno/release/47z-37eac31.
+17.12.2026 — 47z.ru 8156b5f, PR #148, CI 50065184311. Под release lock обновлён HTML. HTTPS smoke прошёл, содержимое совпало. Бэкап index.before и аварийный rollback.sh в /opt/delno/release/47z-8156b5f.
