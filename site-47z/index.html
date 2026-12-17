@@ -109,17 +109,42 @@ summary:after{flex-shrink:0}
 .expert article:last-child p{color:#443329}
 @media(max-width:1000px){.expert,.experience{display:grid;grid-template-columns:1fr}}
 @media(max-width:480px){.copy small{font-size:11px;letter-spacing:.04em}}
+
+.names{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:18px 24px;padding:0;margin:0;list-style:none;font-size:clamp(20px,1.9vw,32px);font-weight:800;letter-spacing:-.05em}
+#partners{padding:42px 0}
+#partners h2{font:14px monospace;letter-spacing:.08em;text-transform:uppercase;margin-bottom:26px}
+.studio{display:grid;grid-template-columns:30% 1fr;background:#191a18;color:white;border-radius:26px;padding:4.5%;gap:7%}
+.picker button{display:flex;width:100%;text-align:left;align-items:center;justify-content:space-between;color:#c5c6c1;font-size:clamp(16px,1.45vw,22px);border-bottom:1px solid #454642;padding:20px 0}
+.picker button:hover,.picker button[aria-pressed=true]{color:#ffd400}
+.picker button[aria-pressed=true]:after{content:'→'}
+.picker button:focus-visible{outline-color:#ffd400}
+.cases h3{font-size:clamp(28px,3vw,48px);text-wrap:balance}
+.cases p{color:#d2d3cd;max-width:48em;font-size:clamp(16px,1.32vw,21px)}
+.cases ol{list-style:none;padding:0;margin:34px 0;display:grid;grid-template-columns:repeat(3,1fr);font-weight:600;letter-spacing:-.02em}
+.cases li{position:relative;padding-top:24px}
+.cases li:before,.cases li:after{content:'';position:absolute;top:0;left:0;background:#ffd400;width:12px;height:12px}
+.cases li:not(:last-child):after{height:1px;width:100%;top:5px}
+.cases li:last-child:after{transform:rotate(45deg)}
+.cases>div+div:not([hidden]){margin-top:0}
+@media(prefers-reduced-motion:no-preference){.cases li:not(:last-child):after{transform-origin:left;animation:draw .45s ease-out both}.cases li:nth-child(2):after{animation-delay:.35s}@keyframes draw{from{transform:scaleX(0)}}}
+dl{display:grid;grid-template-columns:40% 1fr;margin:0}
+dt,dd{margin:0;border-top:1px solid #ccc;padding:28px 0}
+dt{font-weight:650;font-size:clamp(21px,2vw,32px);letter-spacing:-.04em;padding-right:24px}
+dd{color:#494b46;font-size:clamp(17px,1.4vw,22px)}
+#contact p{margin-top:22px}
+@media(max-width:950px){.studio,dl{display:block}.picker{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:28px}.picker button{width:auto;border:1px solid #686963;border-radius:30px;padding:10px 14px;min-height:44px;font-size:15px}.picker button[aria-pressed=true]{background:#ffd400;color:#181917}.picker button[aria-pressed=true]:after{display:none}.studio{padding:26px 20px}dt{padding-bottom:10px}dd{border:0;padding-top:0}.names{display:grid;grid-template-columns:1fr 1fr}.cases ol{font-size:14px}}
+@media(max-width:520px){.cases ol{display:block;margin:22px 0}.cases li{padding:0 0 16px 27px}.cases li:last-child{padding-bottom:0}.cases li:before,.cases li:after{top:5px}.cases li:not(:last-child):after{height:100%;width:1px;left:5px;animation:none}.hero figure{max-width:280px}}
 </style>
 <header id="top">
 <a href="#top" aria-label="47Z — начало страницы"><svg class="logo" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 136 40"><path fill="#181917" fill-rule="evenodd" d="M0 0H120V40H0Z M21 7L8 23V28H27V34H33V28H38V23H33V15H27V23H16L29 7Z M42 7H72V12L56 34H48L64 13H42Z M78 7H111V12L88 28H111V34H77V29L100 13H78Z"/><path fill="#ffd400" d="M124 0H136V40H124Z"/></svg></a>
 <button id="menu" aria-label="Меню" aria-controls="links" aria-expanded="false">☰</button>
-<nav id="links"><a href="#skills">Компетенции</a><a href="#services">Форматы работы</a><a href="#contact">Контакты</a></nav>
+<nav id="links"><a href="#partners">Партнёры</a><a href="#industries">Отрасли</a><a href="#skills">Компетенции</a><a href="#services">Форматы работы</a><a href="#contact">Контакты</a></nav>
 </header>
 <main>
 <section class="hero">
 <div class="copy"><small>Инженерная команда для бизнеса</small>
 <h1>Разрабатываем ПО и усиливаем IT-команды</h1>
-<p>Берём проект под ключ, подключаем выделенную команду или отдельных специалистов.</p>
+<p>Создаём финансовые сервисы, автоматизируем работу с заказами и документами. Берём проект под ключ или подключаем инженеров к вашей команде.</p>
 <a class="btn" href="mailto:Office@47z.ru">Обсудить проект <span aria-hidden="true">↗</span></a></div>
 <figure aria-hidden="true">
 <svg viewBox="0 0 560 560" width="100%">
@@ -133,25 +158,63 @@ summary:after{flex-shrink:0}
 <g id="layers"></g><use href="#z" fill="#ffd400" stroke="none"/>
 </g></svg></figure></section>
 <div class="experience"><small>Опыт команды</small><p>Более 20 лет в IT · более 10 лет в финтехе · более 4 лет в ИИ</p></div>
+<section id="partners"><h2>Партнёры</h2>
+<ul class="names"><li>Сбербанк</li><li>Альфа-Банк</li><li>Росатом</li><li>МТС</li><li>Яндекс</li><li>Ozon</li><li>Wildberries</li></ul></section>
+<section id="industries"><small>Примеры задач</small><h2>Отраслевые решения</h2>
+<div class="studio"><div class="picker" role="group" aria-label="Выберите отрасль"></div>
+<div class="cases" aria-live="polite">
+<div data-label="Банки и финтех">
+<h3>Как избежать повторного платежа?</h3>
+<p>Клиент отправил платёж, но банк не успел ответить. При повторном нажатии нужно показать статус первой операции, иначе деньги могут уйти дважды.</p>
+<ol><li>Поручение</li><li>API банка</li><li>Выписка</li></ol>
+<p>Присваиваем поручению уникальный идентификатор. При тайм-ауте запрашиваем статус, затем сверяем операцию с выпиской. Расхождения попадают в очередь на проверку.</p></div>
+<div data-label="Маркетплейсы">
+<h3>Один склад, несколько витрин</h3>
+<p>Последнюю единицу товара заказали на одной площадке. Как вовремя обновить остатки на остальных и не потерять заказ при сбое связи?</p>
+<ol><li>Заказ</li><li>Резерв</li><li>Витрины</li></ol>
+<p>Связываем артикулы площадок со складским каталогом. Резервируем товар при получении заказа, повторяем неудачные обновления и показываем менеджеру расхождения по каждому складу.</p></div>
+<div data-label="Атомная отрасль">
+<h3>Какая редакция документа действует?</h3>
+<p>В проекте участвуют несколько подрядчиков. Инженеру нужна утверждённая версия документа, а руководителю — история замечаний и согласований.</p>
+<ol><li>Редакция</li><li>Проверка</li><li>Архив</li></ol>
+<p>Проектируем реестр технической документации. Привязываем замечания к редакциям, разделяем доступ по ролям и сохраняем историю решений. Устаревшие версии остаются в архиве.</p></div>
+<div data-label="Строительство">
+<h3>От замечания на объекте до приёмки</h3>
+<p>Инженер находит дефект при обходе. Подрядчику важно точно знать место и срок устранения, а заказчику — видеть, кто принял работу.</p>
+<ol><li>Обход</li><li>Исправление</li><li>Приёмка</li></ol>
+<p>Связываем фото и описание с помещением на плане или элементом BIM-модели. Подрядчик прикладывает результат, инженер принимает работу или возвращает замечание с комментарием.</p></div>
+<div data-label="Телеком">
+<h3>Где остановилось подключение услуги?</h3>
+<p>Заявка принята в личном кабинете, но новый тариф ещё не действует. Оператору нужно понять, на каком этапе произошла задержка.</p>
+<ol><li>Заявка</li><li>Биллинг</li><li>Активация</li></ol>
+<p>Связываем события из CRM, биллинга и системы подключения по номеру заявки. Показываем последний успешный шаг и передаём сбой ответственному специалисту.</p></div>
+</div></div></section>
 <section id="skills"><h2>Компетенции</h2>
 <div class="expert">
 <article><h3>Финтех</h3><p>Проектируем финансовые сервисы с учётом статусов операций, прав доступа и сверки данных.</p><a href="#fintech">Примеры задач ↓</a></article>
 <article><h3>AI-разработка и интеграции</h3><p>Встраиваем ИИ в рабочие процессы. Например, можно настроить поиск по базе знаний с указанием источников и проверить точность ответов на примерах команды.</p></article>
 <article><h3>Блокчейн-разработка</h3><p>Разрабатываем блокчейны и решения на их базе. Возможные задачи — спроектировать архитектуру сети, написать смарт-контракты и связать их с действующим ПО.</p></article>
 </div></section>
-<section id="fintech"><small>Примеры задач</small><h2>Финтех</h2>
+<section id="fintech"><small>Финтех</small><h2>От платежа до отчётности</h2>
 <div class="areas">
-<article><h3>Платежи</h3><p>Настроить приём платежей, возвраты и сверку операций. Исключить повторное списание при повторе запроса.</p></article>
+<article><h3>Платежи</h3><p>Организовать частичный возврат по нескольким позициям заказа. Показывать покупателю сумму и статус, а бухгалтерии — связь возврата с исходным платежом.</p></article>
 <article><h3>Банковские интеграции</h3><p>Связать учётную систему с API банка, чтобы отправлять платёжные поручения и получать выписки.</p></article>
 <article><h3>Личные кабинеты</h3><p>Дать клиенту доступ к счетам и истории операций. Настроить разные права для бухгалтера и руководителя.</p></article>
-<article><h3>Миграция и автоматизация</h3><p>Перенести данные из прежней системы, сверить остатки и автоматизировать подготовку отчётности.</p></article>
+<article><h3>Миграция и автоматизация</h3><p>Сопоставить справочники старой и новой систем, провести пробный перенос, сверить остатки по счетам. Автоматизировать отчёт о расхождениях перед переключением.</p></article>
 </div></section>
 <section id="services"><h2>Форматы работы</h2>
 <details open><summary><span class="num">01</span>Заказная разработка ПО</summary><p>Начинаем с системного анализа процессов и требований. Проектируем архитектуру, разрабатываем сервис и интеграции, проводим тестирование. После запуска сопровождаем систему и выпускаем обновления.</p></details>
 <details><summary><span class="num">02</span>Выделенные IT-команды</summary><p>Подключаем готовую команду для развития продукта. Согласуем состав, распределяем роли и планируем релизы вместе с вашим руководителем продукта.</p></details>
 <details><summary><span class="num">03</span>IT-аутстаффинг отдельных специалистов</summary><p>Если в вашей команде не хватает разработчика, аналитика или тестировщика, подберём специалиста под стек и задачи. Вы ставите задачи и управляете загрузкой.</p></details>
 </section>
-<section id="contact"><small>Контакты</small><h2>Office@47z.ru</h2></section>
+<section id="process"><small>Заказная разработка</small><h2>Что получает заказчик</h2>
+<dl>
+<dt>Системный анализ</dt><dd>Разбираем процесс вместе с сотрудниками. Фиксируем роли, исключения и ограничения. На выходе — схема процесса, границы первой версии и критерии приёмки.</dd>
+<dt>Архитектура и прототип</dt><dd>Определяем, где хранятся данные и кто может их менять. Согласуем прототип ключевого сценария, схему интеграций и контракты API.</dd>
+<dt>Разработка и тестирование</dt><dd>Показываем работающие части продукта. Проверяем права доступа, поведение при отказах и повторных запросах. Передаём код, автотесты и результаты проверок.</dd>
+<dt>Запуск и сопровождение</dt><dd>Готовим план переноса данных и возврата к предыдущей версии. Настраиваем мониторинг и описываем для поддержки, как обнаружить сбой и восстановить работу.</dd>
+</dl></section>
+<section id="contact"><small>Контакты</small><h2>Office@47z.ru</h2><p>Опишите задачу, действующие системы и ограничения. Если нужны специалисты, укажите роли, стек и желаемую загрузку.</p></section>
 </main>
 <footer><div>ИП Рябов Денис Вадимович<br>Санкт-Петербург</div><div>ИНН 471405233378<br>ОГРНИП 319784700141500</div><a href="#top">Наверх ↑</a></footer>
 <script>
@@ -166,6 +229,21 @@ nav.onclick=()=>toggle(false)
 document.querySelector('header').addEventListener('focusout',e=>{if(!e.currentTarget.contains(e.relatedTarget)) toggle(false)})
 document.onkeydown=e=>{if(e.key==='Escape'&&nav.classList.contains('open')){toggle(false);menu.focus()}}
 
+const examples=[...document.querySelectorAll('.cases>div')]
+const picker=document.querySelector('.picker')
+function selectExample(selected){
+ examples.forEach((example,n)=>{
+  example.hidden=n!==selected
+  picker.children[n].setAttribute('aria-pressed',String(n===selected))
+ })
+}
+examples.forEach((example,n)=>{
+ const button=document.createElement('button')
+ button.textContent=example.dataset.label
+ button.onclick=()=>selectExample(n)
+ picker.append(button)
+})
+selectExample(0)
 const layers=document.querySelector('#layers')
 for(let i=32;i>0;i--){
  const plate=document.createElementNS('http://www.w3.org/2000/svg','use')
