@@ -28,7 +28,7 @@ jobs:
                   page.click('nav a[href="#services"]')
                   page.click('details:nth-of-type(2) summary')
                   assert page.locator('details:nth-of-type(2) p').is_visible()
-                  assert page.locator('a[href^="mailto:"]').count() == 3
+                  assert page.locator('a[href^="mailto:Office@47z.ru"]').count() == 3
               browser.close()
           PY
       - uses: actions/upload-artifact@v4
