@@ -1,0 +1,16 @@
+name: 47Z public smoke
+on:
+  workflow_dispatch:
+  push:
+    branches-ignore: [main]
+    paths: ['.github/workflows/47z-live.yml']
+permissions:
+  contents: read
+jobs:
+  public:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          dig +short 47z.ru A
+          curl -fsSL --max-time 25 --proto-redir '=https' -w '%{stderr}%{http_code} %{url_effective} TLS=%{ssl_verify_result}\n' http://47z.ru/ | cmp - site-47z/index.html
