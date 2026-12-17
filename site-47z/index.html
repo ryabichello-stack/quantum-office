@@ -48,9 +48,6 @@ article+article{background:#222320;color:white}
 article+article p{color:#ddd}
 h3{font-size:clamp(25px,2.5vw,40px);font-weight:500;letter-spacing:-.04em;margin-bottom:16px}
 article a{display:inline-block;padding:16px 0 8px;border-bottom:2px solid var(--accent);margin-top:22px}
-#contact{padding:9% 0}
-#contact h2{margin-bottom:20px}
-#contact a{display:inline-block;font-size:clamp(22px,4vw,70px);letter-spacing:-.045em;margin-top:30px;border-bottom:3px solid var(--accent)}
 footer{padding:24px 0;font-size:14px}
 @media(max-width:850px){
 header{height:78px;gap:12px}
@@ -63,7 +60,7 @@ h1{font-size:clamp(41px,10.7vw,78px);margin:22px 0}
 
 .row{display:grid}
 article{padding:28px}
-section+section,#contact{padding:46px 0}
+section+section{padding:46px 0}
 h2{margin-bottom:30px}
 summary{line-height:1.15}
 }
@@ -80,7 +77,6 @@ h1{font-size:clamp(43px,4.7vw,76px);text-wrap:balance}
 .areas article{background:none;color:inherit;padding:22px 0;border-radius:0;border-top:2px solid #181917}
 .areas p{color:#565854}
 small+h2{margin-top:20px}
-#contact h2{font-size:min(9vw,95px);margin-bottom:0}
 #menu{width:48px;height:48px;border-radius:50%;border:1px solid #ccc}
 @media(max-width:850px){
 h1{font-size:clamp(30px,8.6vw,58px);text-wrap:pretty}
@@ -115,7 +111,6 @@ dl{display:grid;grid-template-columns:40% 1fr;margin:0}
 dt,dd{margin:0;border-top:1px solid #ccc;padding:28px 0}
 dt{font-weight:650;font-size:clamp(21px,2vw,32px);letter-spacing:-.04em;padding-right:24px}
 dd{color:#494b46;font-size:clamp(17px,1.4vw,22px)}
-#contact p{margin-top:22px}
 @media(max-width:950px){.studio,dl{display:block}.picker{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:28px}.picker button{width:auto;border:1px solid #686963;border-radius:30px;padding:10px 14px;min-height:44px;font-size:15px}.picker button[aria-pressed=true]{background:#ffd400;color:#181917}.picker button[aria-pressed=true]:after{display:none}.studio{padding:26px 20px}dt{padding-bottom:10px}dd{border:0;padding-top:0}.names{display:grid;grid-template-columns:1fr 1fr}.cases ol{font-size:14px}}
 @media(max-width:520px){.cases ol{display:block;margin:22px 0}.cases li{padding:0 0 16px 27px}.cases li:last-child{padding-bottom:0}.cases li:before,.cases li:after{top:5px}.cases li:not(:last-child):after{height:100%;width:1px;left:5px;animation:none}}
 
@@ -145,6 +140,11 @@ dd{color:#494b46;font-size:clamp(17px,1.4vw,22px)}
 .cases li{padding-right:8px;overflow-wrap:anywhere}
 @media(max-width:1000px){.names{grid-template-columns:repeat(4,1fr);gap:16px 30px}.names img{height:36px}#delno{grid-template-columns:1fr;gap:32px}#delno p{max-width:44em}.experience{display:grid;gap:12px}}
 @media(max-width:760px){.intro{flex-direction:column;align-items:flex-start;gap:24px}.hero h1{font-size:clamp(30px,9vw,60px);margin:22px 0 26px}.hero small{font-size:11px;letter-spacing:0}.names{grid-template-columns:repeat(2,1fr);gap:8px 36px}.names img{height:34px;max-width:140px}.names li:last-child{grid-column:span 2}.demo li{padding-left:42px}.demo b{font-size:17px}h2{font-size:clamp(28px,8vw,42px)}}
+#contact{display:flex;align-items:center;justify-content:space-between;gap:14px 40px;flex-wrap:wrap;padding:36px 0}
+#contact h2{margin:0;font:13px/1.5 monospace;text-transform:uppercase;letter-spacing:.08em}
+#contact a{display:inline-flex;align-items:center;min-height:44px;font-size:clamp(18px,1.5vw,22px);font-weight:650;letter-spacing:-.02em;text-decoration:underline 2px var(--accent);text-underline-offset:5px}
+#contact a:hover{text-decoration-color:currentColor}
+#contact p{font-size:16px;max-width:33em}
 </style>
 <header id="top">
 <a href="#top" aria-label="47Z — начало страницы"><svg class="logo" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 136 40"><path fill="#181917" fill-rule="evenodd" d="M0 0H120V40H0Z M21 7L8 23V28H27V34H33V28H38V23H33V15H27V23H16L29 7Z M42 7H72V12L56 34H48L64 13H42Z M78 7H111V12L88 28H111V34H77V29L100 13H78Z"/><path fill="#ffd400" d="M124 0H136V40H124Z"/></svg></a>
@@ -156,7 +156,7 @@ dd{color:#494b46;font-size:clamp(17px,1.4vw,22px)}
 <small>Инженерная команда для бизнеса</small>
 <h1>Разрабатываем ПО и усиливаем <span>IT-команды</span></h1>
 <div class="intro"><p>Создаём платёжные сервисы, автоматизируем бизнес-процессы с ИИ и берём на себя разработку ваших продуктов.</p>
-<a class="btn" href="mailto:Office@47z.ru">Обсудить проект <span aria-hidden="true">↗</span></a></div>
+<a class="btn" href="mailto:RDV@47z.ru">Обсудить проект <span aria-hidden="true">↗</span></a></div>
 </section>
 <div class="experience"><small>Опыт команды</small><p>Более 20 лет в IT · более 10 лет в финтехе · более 4 лет в ИИ</p></div>
 <section id="partners"><h2>Партнёры</h2><ul class="names">
@@ -231,7 +231,7 @@ dd{color:#494b46;font-size:clamp(17px,1.4vw,22px)}
 <dt>Разработка и тестирование</dt><dd>Показываем работающие части продукта. Проверяем права доступа, поведение при отказах и повторных запросах. Передаём код, автотесты и результаты проверок.</dd>
 <dt>Запуск и сопровождение</dt><dd>Готовим план переноса данных и возврата к предыдущей версии. Настраиваем мониторинг и описываем для поддержки, как обнаружить сбой и восстановить работу.</dd>
 </dl></section>
-<section id="contact"><small>Контакты</small><h2>Office@47z.ru</h2><p>Опишите задачу, действующие системы и ограничения. Если нужны специалисты, укажите роли, стек и желаемую загрузку.</p></section>
+<section id="contact"><div><h2>Контакты</h2><a href="mailto:RDV@47z.ru">RDV@47z.ru</a></div><p>Опишите задачу, действующие системы и ограничения. Если нужны специалисты, укажите роли, стек и желаемую загрузку.</p></section>
 </main>
 <footer><div>ИП Рябов Денис Вадимович<br>Санкт-Петербург</div><div>ИНН 471405233378<br>ОГРНИП 319784700141500</div><a href="#top">Наверх ↑</a></footer>
 <script>
