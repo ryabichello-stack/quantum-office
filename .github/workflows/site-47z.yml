@@ -1,7 +1,7 @@
 name: 47Z landing
 on:
   push:
-    paths: ['site-47z/**', '.github/workflows/site-47z.yml']
+    paths: ['site-47z/**', 'deploy/47z/**', '.github/workflows/site-47z.yml']
 permissions:
   contents: read
 jobs:
@@ -9,6 +9,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - run: for script in deploy/47z/*.sh; do bash -n "$script" || exit 1; done
       - run: pip install playwright==1.52.0
       - run: |
           python - <<'PY'
