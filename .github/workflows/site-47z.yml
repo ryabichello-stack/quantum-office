@@ -37,18 +37,21 @@ jobs:
                       press('Enter','#menu')
                       press('Escape','#menu')
                       press('Space','#menu')
-                  for link in ['partners','industries','skills','services','contact']:
+                  for link in ['partners','delno','industries','skills','services','contact']:
                       press('Tab',f'nav a[href="#{link}"]')
                   press('Tab','.btn')
                   assert page.locator('a[href="mailto:Office@47z.ru"]').count()==1
                   assert page.locator('.names li').count()==7
+                  assert page.locator('.names img').evaluate_all("imgs => imgs.every(i=>i.complete && i.naturalWidth && i.alt)")
+                  for i in range(1,8):
+                      press('Tab',f'.names li:nth-child({i}) a[href^="https://"]')
+                  press('Tab','#delno a[href="https://dlno.ru/"]')
                   for i in range(1,6):
                       target=f'.picker button:nth-child({i})'
                       press('Tab',target)
                       press('Enter',target)
                       assert page.locator(f'.cases>div:nth-child({i})').is_visible()
                       assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
-                  press('Tab','a[href="#fintech"]')
                   for i in range(1,4):
                       target=f'details:nth-of-type({i})'
                       press('Tab',target+' summary')
