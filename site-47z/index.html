@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>47Z — заказная разработка ПО, AI и IT-аутстаффинг</title>
+<meta name="description" content="Создаём веб-сервисы и приложения, внедряем AI в бизнес-процессы и подключаем готовые IT-команды к вашим проектам.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='10' fill='%23ff540d'/%3E%3Cpath d='M9 10H30L10 30H31' stroke='white' stroke-width='5' fill='none'/%3E%3C/svg%3E">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f8f8f5;color:#181917;font:16px/1.5 Arial,sans-serif;--accent:#fa510e}
+main,header,footer{width:min(88%,1400px);margin:auto}
+a{color:inherit;text-decoration:none}
+button{border:none;background:none;cursor:pointer;font:inherit;color:inherit}
+header,nav,footer,.row,.controls,summary{display:flex;align-items:center;justify-content:space-between}
+header{height:96px;border-bottom:1px solid #d6d7d2;position:relative;z-index:2}
+nav{gap:3vw;font-size:15px}
+nav a,footer a{padding:12px 0}
+nav a:hover,footer a:hover,summary:hover{color:#bb3900}
+.logo{width:102px;display:block}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:25px;border-radius:50px;background:#191a18;color:white;padding:16px 25px;font-weight:500;transition:background .2s}
+.btn:hover,.controls button:hover{background:#ce4000;color:white}
+.btn span{font-size:22px;line-height:1}
+header .btn{font-size:14px;padding:13px 20px}
+#menu{display:none}
+.hero{position:relative;display:grid;align-items:center;grid-template-columns:52% 48%;min-height:min(53vw,810px);padding:5vw 0}
+.copy{position:relative;z-index:1}
+small,.num{font:13px/1.4 monospace;text-transform:uppercase;letter-spacing:.08em}
+small:before{content:'';display:inline-block;background:var(--accent);width:10px;height:10px;border-radius:50%;margin-right:12px}
+h1,h2,h3,p{margin:0}
+h1,h2{font-size:clamp(54px,6.25vw,100px);line-height:1.01;font-weight:500;letter-spacing:-.065em;margin:28px 0}
+h1 b{color:var(--accent);font-weight:inherit}
+p{color:#565854;font-size:clamp(17px,1.4vw,22px);max-width:29em;letter-spacing:-.015em}
+.copy .btn{margin-top:36px}
+figure{margin:0;position:relative}
+canvas{display:block;width:113%;margin:-8% 0 -7% -5%;aspect-ratio:1}
+.controls{justify-content:flex-end;gap:8px}
+.controls button,#menu{border:1px solid #ccc;border-radius:50%;width:46px;height:46px;font-size:21px}
+.controls output{margin-right:14px;font:13px monospace}
+section+section,footer{border-top:1px solid #cecfca;padding:68px 0}
+h2{font-size:clamp(42px,4.6vw,78px);margin:0 0 48px}
+details{border-top:1px solid #d7d8d3}
+summary{cursor:pointer;list-style:none;padding:26px 0;gap:5%;font-size:clamp(23px,2.7vw,44px);letter-spacing:-.04em}
+summary::-webkit-details-marker{display:none}
+summary:after{content:'+';margin-left:auto;color:var(--accent)}
+details[open] summary:after{content:'−'}
+details p{margin:0 5% 32px calc(5% + 28px);max-width:42em}
+.num{color:#686964;width:28px;flex-shrink:0}
+.row{align-items:stretch;gap:18px}
+article{flex:1;background:#eaece7;padding:4%;border-radius:26px}
+article+article{background:#222320;color:white}
+article+article p{color:#ddd}
+h3{font-size:clamp(25px,2.5vw,40px);font-weight:500;letter-spacing:-.04em;margin-bottom:16px}
+article a{display:inline-block;padding:16px 0 8px;border-bottom:2px solid var(--accent);margin-top:22px}
+#contact{padding:9% 0}
+#contact h2{margin-bottom:20px}
+#contact a{display:inline-block;font-size:clamp(22px,4vw,70px);letter-spacing:-.045em;margin-top:30px;border-bottom:3px solid var(--accent)}
+footer{padding:24px 0;font-size:14px}
+@media(max-width:850px){
+header{height:78px;gap:12px}
+.logo{width:74px}
+#menu{display:block}
+header .btn{margin-left:auto;gap:8px;padding:12px 15px}
+nav{display:none;position:absolute;top:100%;width:100%;background:#f8f8f5;padding:20px;box-shadow:0 16px 25px #0001}
+nav.open{display:grid}
+.hero{display:block;padding:54px 0 24px}
+h1{font-size:clamp(41px,10.7vw,78px);margin:22px 0}
+figure{max-width:480px;margin:auto}
+canvas{width:110%;margin:-3% -5% -9%}
+.row{display:grid}
+article{padding:28px}
+section+section,#contact{padding:46px 0}
+h2{margin-bottom:30px}
+summary{line-height:1.15}
+}
+@media(max-width:370px){header .btn span{display:none}}
+@media(prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}}
+</style>
+<header id="top">
+<a href="#top" aria-label="47Z — начало страницы"><svg class="logo" viewBox="0 0 106 40" aria-hidden="true"><path fill="currentColor" d="M17 2H28L13 23H23V15H33V23H38V31H33V38H23V31H1V24ZM36 2H68V10L53 38H41L57 11H36Z"/><path fill="#fa510e" d="M73 2H105V10L85 29H105V38H70V30L90 11H73Z"/></svg></a>
+<nav id="links"><a href="#services">Услуги</a><a href="#formats">Форматы работы</a><a href="#contact">Контакты</a></nav>
+<a class="btn" href="#contact">Связаться <span>↗</span></a>
+<button id="menu" aria-label="Меню" aria-controls="links" aria-expanded="false">☰</button>
+</header>
+<main>
+<section class="hero">
+<div class="copy"><small>47Z / IT-студия</small>
+<h1>Разработка ПО<br>и AI-решений<b>.</b></h1>
+<p>Создаём цифровые продукты под заказ, внедряем AI и подключаем готовые IT-команды к вашим проектам.</p>
+<a class="btn" href="#contact">Обсудить проект <span>↗</span></a></div>
+<figure aria-label="Коллекция объёмных форм">
+<canvas width="1420" height="1420" aria-hidden="true"></canvas>
+<div class="controls"><output>01 / 03</output><button aria-label="Предыдущая форма">←</button><button aria-label="Следующая форма">→</button></div>
+</figure></section>
+<section id="services"><h2>Что мы делаем</h2>
+<details open><summary><span class="num">01</span>Заказная разработка</summary><p>Разрабатываем веб-сервисы, личные кабинеты и внутренние системы. Например, в кабинете дилера можно собрать заказ, проверить остатки в учётной системе и отследить отгрузку.</p></details>
+<details><summary><span class="num">02</span>AI для бизнеса</summary><p>Встраиваем AI в рабочие процессы. Например, помощник для поддержки находит ответ в базе знаний и показывает оператору источник. До запуска проверяем качество ответов на ваших примерах и определяем, когда нужен человек.</p></details>
+<details><summary><span class="num">03</span>IT-аутстаффинг</summary><p>Подключаем готовую команду к вашему продукту. Вместе определяем нужные роли, стек и загрузку. Разработчики, аналитики и тестировщики работают в вашем трекере и участвуют в планировании и ревью.</p></details>
+</section>
+<section id="formats"><h2>Как будем работать</h2><div class="row">
+<article><h3>Проект под ключ</h3><p>У вас есть бизнес-задача. Мы уточняем требования, оцениваем сроки и бюджет, показываем прототип и ведём разработку до запуска.</p><a href="mailto:office@quantumlabs.ru?subject=47Z%20—%20Проект">Обсудить задачу ↗</a></article>
+<article><h3>Выделенная команда</h3><p>Вы управляете продуктом и определяете приоритеты. Мы подбираем состав команды и согласуем с вами дату старта и порядок подключения.</p><a href="mailto:office@quantumlabs.ru?subject=47Z%20—%20Команда">Запросить команду ↗</a></article>
+</div></section>
+<section id="contact"><small>Контакты</small><h2 style="margin-top:24px">Обсудим вашу задачу?</h2><p>Расскажите, что хотите запустить или кого не хватает в команде. Если есть сроки, укажите их в письме.</p><a href="mailto:office@quantumlabs.ru?subject=47Z">office@quantumlabs.ru ↗</a></section>
+</main>
+<footer>© 47Z Studio<a href="#top">Наверх ↑</a></footer>
+<script>
+const menu=document.querySelector('#menu'),nav=document.querySelector('nav')
+function toggle(open){
+ nav.classList.toggle('open',open)
+ menu.setAttribute('aria-expanded',open)
+ menu.textContent=open?'×':'☰'
+}
+menu.onclick=()=>toggle(!nav.classList.contains('open'))
+nav.onclick=()=>toggle(false)
+document.onkeydown=e=>{if(e.key==='Escape'&&nav.classList.contains('open')){toggle(false);menu.focus()}}
+const ctx=document.querySelector('canvas').getContext('2d')
+const {sin,cos,PI,hypot}=Math
+let index=0
+function point(t){
+ const r=2+.76*cos(3*t)
+ if(index===1)return [2.4*cos(t),1.85*sin(t),1.6*sin(3*t)]
+ if(index===2)return [2.4*sin(t),1.48*sin(2*t),cos(t)]
+ return [r*sin(2*t+.45),-r*cos(2*t+.45),1.35*sin(3*t)]
+}
+function draw(){
+ const planes=[]
+ for(let i=0;i<420;i++){
+  const t=i*PI/210,[x,y,z]=point(t),[a,b,c]=point(t+.001)
+  planes.push({x,y,z,angle:Math.atan2(b-y,a-x),ratio:Math.abs(c-z)/hypot(a-x,b-y,c-z)})
+ }
+ const bounds=['x','y'].map(k=>{
+  const values=planes.map(p=>p[k])
+  return [Math.min(...values),Math.max(...values)]
+ })
+ const scale=1300/(Math.max(...bounds.map(([a,b])=>b-a))+1.68)
+ const [cx,cy]=bounds.map(([a,b])=>(a+b)/2)
+ ctx.clearRect(0,0,1420,1420)
+ for(const {x,y,z,angle,ratio} of planes.sort((a,b)=>a.z-b.z)){
+  ctx.save()
+  ctx.translate(710+(x-cx)*scale,710+(y-cy)*scale)
+  ctx.rotate(angle)
+  ctx.scale(.045+.955*ratio,1)
+  const radius=scale*.84
+  const g=ctx.createLinearGradient(-radius*cos(angle+.8),radius*sin(angle+.8),radius*cos(angle+.8),-radius*sin(angle+.8))
+  ;['#ffb077','#ff6615','#ff4300','#9c1900','#430900'].forEach((color,i)=>g.addColorStop(i/4,color))
+  ctx.fillStyle=g
+  ctx.beginPath()
+  ctx.arc(0,0,radius,0,2*PI)
+  ctx.fill()
+  ctx.strokeStyle='#ffae69'
+  ctx.lineWidth=2.4
+  ctx.stroke()
+  ctx.restore()
+ }
+ document.querySelector('output').value='0'+(index+1)+' / 03'
+}
+document.querySelectorAll('.controls button').forEach((button,i)=>button.onclick=()=>{index=(index+(i?1:2))%3;draw()})
+draw()
+</script>
+</html>
