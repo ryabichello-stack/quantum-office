@@ -10,6 +10,9 @@
 
 ## [Unreleased]
 
+### Changed
+- Channel-curate `smart` rewrite: light paraphrase that keeps tone/irony/facts (not verbatim copy). Prompt + user message updated; keep `TELEGRAM_CURATE_REWRITE_MODE=smart` — do **not** use `light` (that is passthrough 1:1).
+
 ### Added
 - Channel-curate video captions: cheap A/V path — `ffmpeg` samples a few JPEG frames + short mono audio → Whisper transcript → one Hermes-stack multimodal caption (`text-bot/video_av_caption.py`). Falls back to Telegram thumb vision, then text essence. Toggle `TELEGRAM_CURATE_AV_CAPTION` (default on).
 - Caption quality gate: reject empty praise / owner-quip echoes (`красавчик)`, `огонь`…); A/V prompts prioritize transcript topic; long clips sample a second audio window past the cold-open.
